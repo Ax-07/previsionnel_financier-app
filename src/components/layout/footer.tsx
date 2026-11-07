@@ -32,7 +32,7 @@ export default function Footer() {
           <div className="flex flex-col gap-4">
             <Link href="/" className="flex items-center gap-2 font-bold text-foreground">
               <BarChart3Icon className="size-5 text-primary" />
-              <span>Previsia</span>
+              <span>Previsionnel app</span>
             </Link>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Le prévisionnel financier professionnel accessible à tous.
@@ -63,7 +63,7 @@ export default function Footer() {
         <Separator />
 
         <div className="flex flex-col items-center justify-between gap-3 py-6 text-sm text-muted-foreground sm:flex-row">
-          <span>© 2026 Previsia. Tous droits réservés.</span>
+          <span>© 2026 Previsionnel app. Tous droits réservés.</span>
           <span>Le prévisionnel financier pour tous les porteurs de projet</span>
         </div>
       </div>

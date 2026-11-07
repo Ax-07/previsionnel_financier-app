@@ -25,7 +25,7 @@ export default function Navbar() {
         {/* Logo */}
         <Link href="/" className="flex flex-1 items-center gap-2 font-bold text-foreground">
           <BarChart3Icon className="size-6 text-primary" />
-          <span className="text-lg">Previsia</span>
+          <span className="text-lg">Previsionnel app</span>
         </Link>
 
         {/* Desktop nav */}
