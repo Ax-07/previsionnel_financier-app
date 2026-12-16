@@ -1,4 +1,5 @@
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
+import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 import { n } from "@/lib/finance/utils";
 import type { YearKey4 } from "@/lib/finance/utils";
 import type { FinCalcResult } from "./index";
@@ -374,6 +375,15 @@ export function calcBfr(
     dfY1 += (rY1.achatsEffSeries[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiMois;
     dfY2 += (rY2.achatsEffSeries[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiMois;
     dfY3 += (rY3.achatsEffSeries[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiMois;
+  }
+  // Activités commissionnées : reversements aux commettants non encore payés à la clôture
+  // (même convention que les achats : dernier mois TTC × délai ; exact pour une série uniforme).
+  for (const c of data.activiteCommissions ?? []) {
+    if (c.actif === false) continue;
+    const delaiMois = n(c.reglementFournisseurs ?? 30) / 30;
+    dfY1 += (calcCommissionFlux(c, n(c.montantN), isFranchise).reversementTTC / nMoisCtx.y1) * delaiMois;
+    dfY2 += (calcCommissionFlux(c, n(c.montantN1), isFranchise).reversementTTC / nMoisCtx.y2) * delaiMois;
+    dfY3 += (calcCommissionFlux(c, n(c.montantN2), isFranchise).reversementTTC / nMoisCtx.y3) * delaiMois;
   }
   const dettesFournisseurs: YearAcc4 = { y0: 0, y1: dfY1, y2: dfY2, y3: dfY3 };
 

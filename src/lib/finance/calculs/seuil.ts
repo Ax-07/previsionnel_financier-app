@@ -138,10 +138,11 @@ export function calcSeuil(
   };
 
   // Convention Option B : CA + subventions d'exploitation (suivant PCG)
+  // Commissions HT (activités commissionnées) : chiffre d'affaires sans coût variable direct
   const ventesProduction: Record<YearKey, number> = {
-    y1: caBase.y1 + subventionsTotal.y1,
-    y2: caBase.y2 + subventionsTotal.y2,
-    y3: caBase.y3 + subventionsTotal.y3,
+    y1: caBase.y1 + fc.commissionsTotal.y1 + subventionsTotal.y1,
+    y2: caBase.y2 + fc.commissionsTotal.y2 + subventionsTotal.y2,
+    y3: caBase.y3 + fc.commissionsTotal.y3 + subventionsTotal.y3,
   };
 
   // ── Coûts variables : achats consommés (PRIMAL = CA × coef) ─────────────────

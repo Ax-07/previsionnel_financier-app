@@ -26,6 +26,7 @@ export type FinKey = YearKey4;
 // ── Helpers de construction des lignes ───────────────────────────────────────
 
 import type { AmountValue } from "@/lib/finance/aggregations/helpers/shared-helpers";
+import { fluxLigneEcheancier, type LigneEcheancierFlux } from "@/lib/finance/calculs/emprunts";
 
 export type FinRowValue = AmountValue;
 
@@ -130,7 +131,7 @@ export interface EmpruntsResult {
 }
 
 export function buildEmpruntsData(
-  emprunts: { montant: unknown; dateDéblocage: Date | string; lignesEcheancier: { dateEcheance: Date | string; capitalRembourse: unknown }[] }[],
+  emprunts: { montant: unknown; dateDéblocage: Date | string; lignesEcheancier: ({ dateEcheance: Date | string } & LigneEcheancierFlux)[] }[],
   toKey: (date: Date | string) => FinKey | null,
 ): EmpruntsResult {
   const nouveauxEmprunts: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
@@ -141,7 +142,7 @@ export function buildEmpruntsData(
     if (k) nouveauxEmprunts[k] += n(emprunt.montant);
     for (const ligne of emprunt.lignesEcheancier) {
       const lk = toKey(ligne.dateEcheance);
-      if (lk) remboursementCapital[lk] += n(ligne.capitalRembourse);
+      if (lk) remboursementCapital[lk] += fluxLigneEcheancier(ligne).capital;
     }
   }
 

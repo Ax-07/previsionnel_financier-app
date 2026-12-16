@@ -76,14 +76,80 @@ export function calcImpotsTaxes(
 
 // ── Commissions d'activité ────────────────────────────────────────────────────
 
+/** Champs d'une activité commissionnée utilisés par le moteur. */
+export interface CommissionRowInput {
+  montantN: unknown;
+  montantN1: unknown;
+  montantN2: unknown;
+  calculCommission?: string | null;
+  tauxCommission?: unknown;
+  tvaCommission?: unknown;
+  reglementFournisseurs?: number | null;
+  actif?: boolean | null;
+}
+
+/** Flux annuels d'une activité commissionnée pour un exercice. */
+export interface CommissionFlux {
+  /** Ventes réalisées pour le compte du commettant (montant saisi), HT. */
+  ventesHT: number;
+  /** Ventes encaissées auprès des clients, TTC. */
+  ventesTTC: number;
+  /** Commission acquise, HT — seul montant inscrit au chiffre d'affaires (706). */
+  commissionHT: number;
+  /** TVA collectée sur la commission. */
+  tvaCommission: number;
+  /** Montant reversé au commettant : ventes TTC − commission TTC. */
+  reversementTTC: number;
+}
+
+/**
+ * Activité commissionnée (dépôt-vente, mandat) : le montant saisi est le volume
+ * de ventes réalisées pour le compte d'un tiers, HT.
+ *
+ * - Commission HT = base × « % Comm. », la base étant les ventes HT (mode « HT »)
+ *   ou TTC (mode « TTC »).
+ * - Seule la commission entre au chiffre d'affaires.
+ * - Les ventes sont encaissées TTC, puis reversées au commettant déduction faite
+ *   de la commission TTC, selon le délai « Règl. fo. ».
+ * - Le taux « TVA Comm. » sert à la fois pour la TVA des ventes et celle de la
+ *   commission. En franchise de TVA, aucune TVA n'est appliquée.
+ */
+export function calcCommissionFlux(
+  row: CommissionRowInput,
+  montantVentesHT: number,
+  isFranchise = false,
+): CommissionFlux {
+  const taux = n(row.tauxCommission) / 100;
+  const t = n(row.tvaCommission ?? 20) / 100;
+  const ventesHT = montantVentesHT;
+  const base = row.calculCommission === "TTC" ? ventesHT * (1 + t) : ventesHT;
+  const commissionHT = base * taux;
+  const tTreso = isFranchise ? 0 : t;
+  const ventesTTC = ventesHT * (1 + tTreso);
+  const tvaCommission = commissionHT * tTreso;
+  return {
+    ventesHT,
+    ventesTTC,
+    commissionHT,
+    tvaCommission,
+    reversementTTC: ventesTTC - commissionHT - tvaCommission,
+  };
+}
+
+/** Commission HT annuelle d'une ligne pour un exercice. */
+export function commissionHT(row: CommissionRowInput, yearKey: "N" | "N1" | "N2"): number {
+  const montant = yearKey === "N" ? row.montantN : yearKey === "N1" ? row.montantN1 : row.montantN2;
+  return calcCommissionFlux(row, n(montant)).commissionHT;
+}
+
 export function calcCommissions(
   data: Pick<ScenarioFinData, "activiteCommissions">,
 ): YearAcc {
   const rows = data.activiteCommissions.filter((r) => r.actif !== false);
   return {
-    y1: sumBy(rows, (r) => n(r.montantN)),
-    y2: sumBy(rows, (r) => n(r.montantN1)),
-    y3: sumBy(rows, (r) => n(r.montantN2)),
+    y1: sumBy(rows, (r) => commissionHT(r, "N")),
+    y2: sumBy(rows, (r) => commissionHT(r, "N1")),
+    y3: sumBy(rows, (r) => commissionHT(r, "N2")),
   };
 }
 

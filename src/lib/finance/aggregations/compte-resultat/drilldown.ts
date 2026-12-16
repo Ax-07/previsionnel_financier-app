@@ -2,6 +2,8 @@ import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import type { FinCalcResult } from "@/lib/finance/calculs";
 import { n } from "@/lib/finance/utils";
 import { distribuerAmortParExercice } from "@/lib/finance/calculs/amortissements";
+import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
+import { commissionHT } from "@/lib/finance/calculs/ca";
 import {
   seasonalMonthly,
   ponctuelMonthly,
@@ -112,7 +114,8 @@ export function buildDrilldownRows(data: ScenarioFinData, fc: FinCalcResult) {
   // ── Commissions ───────────────────────────────────────────────────────────
   const commissionRows = commissions
     .filter((c) => c.actif !== false)
-    .map((c) => ({ id: c.id, libelle: c.libelle, actif: c.actif, montantN: n(c.montantN), montantN1: n(c.montantN1), montantN2: n(c.montantN2) }));
+    // Montants affichés = commission HT (le montant saisi est le volume de ventes du commettant)
+    .map((c) => ({ id: c.id, libelle: c.libelle, actif: c.actif, montantN: commissionHT(c, "N"), montantN1: commissionHT(c, "N1"), montantN2: commissionHT(c, "N2") }));
 
   // ── Reprises sur provisions ───────────────────────────────────────────────
   const reprisesRows = reprisesProduits
@@ -180,7 +183,7 @@ export function buildDrilldownRows(data: ScenarioFinData, fc: FinCalcResult) {
             ? ligne.dateEcheance.toISOString()
             : String(ligne.dateEcheance);
         const yk = toExerciceKey(dateStr);
-        if (yk) vals[yk] += n(ligne.interesMois) + n(ligne.assuranceMois);
+        if (yk) vals[yk] += fluxLigneEcheancier(ligne).interets;
       }
       return { libelle: emprunt.libelle, ...vals };
     })

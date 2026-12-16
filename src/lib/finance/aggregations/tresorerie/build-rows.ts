@@ -83,6 +83,10 @@ export function buildTresorerieRows(input: TresorerieRowsInput): TresorerieRow[]
       ),
     }),
 
+    mkRow("dec-reversements-commissions", "Reversements aux commettants", "normal", dec.decReversementsCommissions, {
+      hideIfZero: true,
+    }),
+
     mkRow("dec-charges-ext", "Charges externes (Total)", "normal", dec.decChargesExt, {
       hideIfZero: true,
       defaultCollapsed: true,
