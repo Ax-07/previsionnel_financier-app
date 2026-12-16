@@ -41,7 +41,7 @@ function buildTresoRows(fc: FinCalcResult): TresorerieRow[] {
 
   const ctx = buildTemporelCtx(calendar, isFranchise);
   const enc = calcEncaissements(d, ctx);
-  const dec = calcDecaissements(d, ctx, effectiveMoisPaiement, fc.isParAnnee, fc.tva);
+  const dec = calcDecaissements(d, ctx, effectiveMoisPaiement, fc.isAPayer, fc.tva);
 
   const variation = {
     y1: subSeries(enc.totalEnc.y1, dec.totalDec.y1),

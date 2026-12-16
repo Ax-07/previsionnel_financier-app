@@ -67,6 +67,8 @@ export const parametresISSchema = z.object({
 
   // Règlement
   plancherDispense: z.number().min(0).default(3000),
+  carryBackEnabled: z.boolean().default(true),
+  beneficeAnterieur: z.number().min(0).default(0),
   delaiSoldeJours: z.number().int().min(0).default(105),
   delaiRemboursementMois: z.number().int().min(0).default(2),
 
@@ -104,6 +106,8 @@ export const defaultParametresIS: ParametresISData = {
   contributionVolN2: 0, creditImpotN2: 0,       modaliteAcomptesN2: "CALCUL",
 
   plancherDispense: 3000,
+  carryBackEnabled: true,
+  beneficeAnterieur: 0,
   delaiSoldeJours: 105,
   delaiRemboursementMois: 2,
 

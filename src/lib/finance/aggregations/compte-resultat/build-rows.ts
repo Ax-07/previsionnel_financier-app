@@ -327,6 +327,9 @@ export function buildCRTree(
 
     // ── IS ────────────────────────────────────────────────────────────────
     ...(isIS ? [node("is", "Impôt sur les bénéfices (IS)", fc.isParAnnee, "normal", undefined, true)] : []),
+    ...(isIS && nonZero(fc.carryBack)
+      ? [node("carry_back", "Produit de report en arrière des déficits", fc.carryBack, "normal", undefined, true)]
+      : []),
 
     // ── RÉSULTAT NET ──────────────────────────────────────────────────────
     node("res_net", "Résultat de l'exercice", fc.resNet, "result"),

@@ -252,6 +252,8 @@ export async function fetchParametresIS(
       montantAcomptesManuelN2: p.montantAcomptesManuelN2 != null ? Number(p.montantAcomptesManuelN2) : undefined,
 
       plancherDispense: Number(p.plancherDispense),
+      carryBackEnabled: p.carryBackEnabled,
+      beneficeAnterieur: Number(p.beneficeAnterieur),
       delaiSoldeJours: p.delaiSoldeJours,
       delaiRemboursementMois: p.delaiRemboursementMois,
 
@@ -316,6 +318,8 @@ export async function saveParametresIS(
       montantAcomptesManuelN2: data.montantAcomptesManuelN2 ?? null,
 
       plancherDispense: data.plancherDispense,
+      carryBackEnabled: data.carryBackEnabled,
+      beneficeAnterieur: data.beneficeAnterieur,
       delaiSoldeJours: data.delaiSoldeJours,
       delaiRemboursementMois: data.delaiRemboursementMois,
 

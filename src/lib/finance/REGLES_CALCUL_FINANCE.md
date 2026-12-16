@@ -1449,3 +1449,21 @@ Stock : stock de roulement (consommation moyenne × jours / 30) constitué dès 
 Impôts et taxes : sans date, payés chaque mois (aucune dette) ; avec une date
         postérieure à la clôture, dette = montant de l'exercice
 ```
+
+## Annexe — Report en arrière des déficits et dividendes
+
+```
+Report en arrière (calcISDetail, CGI art. 220 quinquies) — option, active par défaut
+  Déficit de l'exercice k imputé sur le bénéfice d'imputation de k − 1 (1 M€ max),
+  d'abord sur la part taxée au taux normal, puis au taux réduit
+  Bénéfice d'imputation = bénéfice taxé − part distribuée (dividendes versés en k)
+                          − part dont l'IS a été payé par crédit d'impôt (prorata)
+  Exercice précédant le prévisionnel : bénéfice saisi (paramètres IS), taux de N
+  Créance = IS payé sur la part imputée ; produit au compte de résultat (après l'IS),
+            créance à l'actif ; imputée sur l'IS des exercices suivants (IS à payer
+            = IS − imputation) ; remboursable au bout de 5 ans (hors horizon)
+  Solde du déficit : report en avant (1 M€ + 50 % au-delà)
+
+Dividendes (divers, type DIVIDENDE) : décaissés à la date saisie (sinon répartis),
+  prélevés sur le report à nouveau ; emploi au plan / tableau de financement
+```

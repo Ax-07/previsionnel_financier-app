@@ -43,7 +43,7 @@ export function useTresorerieData(
     const ctx = buildTemporelCtx(calendar, isFranchise);
 
     const enc = calcEncaissements(fc.filteredData, ctx);
-    const dec = calcDecaissements(fc.filteredData, ctx, effectiveMoisPaiement, fc.isParAnnee, fc.tva);
+    const dec = calcDecaissements(fc.filteredData, ctx, effectiveMoisPaiement, fc.isAPayer, fc.tva);
 
     const variation = {
       y1: subSeries(enc.totalEnc.y1, dec.totalDec.y1),

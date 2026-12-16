@@ -36,14 +36,15 @@ export function buildTableauFinancementRows(
     cessionsImmo,
     pretsAccordes,
     reductionCapital,
+    dividendes,
     totalRessources,
   } = base;
 
   const totalEmplois: Record<FinKey, number> = {
-    y0: totalImmo.y0 + remboursementCapital.y0 + pretsAccordes.y0 + reductionCapital.y0,
-    y1: totalImmo.y1 + remboursementCapital.y1 + pretsAccordes.y1 + reductionCapital.y1,
-    y2: totalImmo.y2 + remboursementCapital.y2 + pretsAccordes.y2 + reductionCapital.y2,
-    y3: totalImmo.y3 + remboursementCapital.y3 + pretsAccordes.y3 + reductionCapital.y3,
+    y0: totalImmo.y0 + remboursementCapital.y0 + pretsAccordes.y0 + reductionCapital.y0 + dividendes.y0,
+    y1: totalImmo.y1 + remboursementCapital.y1 + pretsAccordes.y1 + reductionCapital.y1 + dividendes.y1,
+    y2: totalImmo.y2 + remboursementCapital.y2 + pretsAccordes.y2 + reductionCapital.y2 + dividendes.y2,
+    y3: totalImmo.y3 + remboursementCapital.y3 + pretsAccordes.y3 + reductionCapital.y3 + dividendes.y3,
   };
 
   const variationFR: Record<FinKey, number> = {
@@ -77,6 +78,7 @@ export function buildTableauFinancementRows(
     mkFinRow("remboursement_capital", "Remboursement des emprunts", "+", "normal", remboursementCapital, true),
     mkFinRow("prets_accordes", "Prêts accordés (nets des remboursements)", "+", "normal", pretsAccordes, true),
     mkFinRow("reduction_capital", "Réduction de capital", "+", "normal", reductionCapital, true),
+    mkFinRow("dividendes", "Distributions de dividendes", "+", "normal", dividendes, true),
     mkFinRow("total_emplois", "Total des emplois", "=", "highlight", totalEmplois),
     mkFinRow("section_fr", "FONDS DE ROULEMENT", "", "section", { y0: 0, y1: 0, y2: 0, y3: 0 }),
     mkFinRow("variation_fr", "Variation du fonds de roulement", "=", "subtotal", variationFR),

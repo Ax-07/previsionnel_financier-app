@@ -402,6 +402,8 @@ export function buildMonthlyCalc(
   data: ScenarioFinData,
   dateDemarrage: Date,
   isParAnnee: Record<YearKey, number>,
+  /** Produit de report en arrière (carry-back), constaté au dernier mois de l'exercice. */
+  produitCarryBack: Record<YearKey, number> = { y1: 0, y2: 0, y3: 0 },
 ): MonthlyCalcResult {
   const existingCalendar =
     typeof data.calendar?.dateToSlot === "function" ? data.calendar : null;
@@ -1043,7 +1045,8 @@ export function buildMonthlyCalc(
         resNetAcc[yk][i] =
           (resCourantAcc[yk][i] ?? 0) +
           (resExcepAcc[yk][i] ?? 0) -
-          (isSeries[yk][i] ?? 0);
+          (isSeries[yk][i] ?? 0) +
+          (i === nMoisCtx[yk] - 1 ? produitCarryBack[yk] : 0);
       }
     }
     const cafAcc = { y1: zeroSeries(nMoisCtx.y1), y2: zeroSeries(nMoisCtx.y2), y3: zeroSeries(nMoisCtx.y3) };

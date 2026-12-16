@@ -17,7 +17,8 @@ import { buildScenarioCalendar } from "./calendar";
 
 import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
-import { calcAjustementNet, calcISParAnnee } from "@/lib/finance/calculs/is";
+import { calcAjustementNet, calcISDetail } from "@/lib/finance/calculs/is";
+import { seriesDividendes } from "@/lib/finance/calculs/divers-bilan";
 import { calcTVA } from "@/lib/finance/calculs/calc-tva";
 import { calcBfr } from "@/lib/finance/calculs/bfr";
 import {
@@ -92,6 +93,7 @@ export function buildFinCalc(
     prets: filterByHypothese(data.prets ?? [], hypotheseActive),
     chargesBilan: filterByHypothese(data.chargesBilan ?? [], hypotheseActive),
     produitsConstatesAvance: filterByHypothese(data.produitsConstatesAvance ?? [], hypotheseActive),
+    dividendes: filterByHypothese(data.dividendes ?? [], hypotheseActive),
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
@@ -141,17 +143,23 @@ export function buildFinCalc(
   // Résultat exceptionnel du moteur mensuel (inclut les plus ou moins-values de cession)
   const _resExcep = monthlyToYearAcc(mc0.resExcep);
 
-  const isParAnnee = calcISParAnnee(
+  // Dividendes versés pendant l'exercice k : prélevés sur le bénéfice de k − 1
+  const dividendesSeries = seriesDividendes(d.dividendes, calendar.dureesMois, (x) => calendar.dateToSlot(x));
+  const dividendes = dividendesSeries.parExercice;
+  const isDetail = calcISDetail(
     _resCourant,
     _resExcep,
     _ajustementNet,
     d.parametresIS,
     d.isIS,
     calendar.dureesMois,
+    { y1: dividendes.y2, y2: dividendes.y3, y3: 0 },
   );
+  const isParAnnee = isDetail.is;
+  const { carryBack, imputationCarryBack, isAPayer, creanceCarryBack } = isDetail;
 
   // Passe 2 : re-calcul avec IS réel — séries mensuelles (resNet, caf, isSeries) correctes
-  const mc: MonthlyCalcResult = buildMonthlyCalc(d, calendar.dateDebut, isParAnnee);
+  const mc: MonthlyCalcResult = buildMonthlyCalc(d, calendar.dateDebut, isParAnnee, carryBack);
 
   // ── Calcul des agrégats annuels (somme des séries mensuelles) ─────────────
   const sum = monthlyToYearAcc;
@@ -256,7 +264,9 @@ export function buildFinCalc(
 
   // ── BFR — variation annuelle exposée dans FinCalcResult ──────────────────
   // Appel minimal : seuls stockFinal, tva, moisDebut, isParAnnee sont requis.
-  const { variationBFR } = calcBfr(d, { stockFinal, tva, moisDebut, isParAnnee, exBorne1, exBorne2, exBorne3 });
+  const { variationBFR } = calcBfr(d, {
+    stockFinal, tva, moisDebut, isParAnnee, isAPayer, creanceCarryBack, exBorne1, exBorne2, exBorne3,
+  });
 
   // ── Drill-down CAF ────────────────────────────────────────────────────────
   const dotationsParImmoAcc = mc.dotationsParImmo.map((d) => ({
@@ -341,6 +351,11 @@ export function buildFinCalc(
     quotePartSubventions,
     ajustementNet,
     isParAnnee,
+    carryBack,
+    imputationCarryBack,
+    isAPayer,
+    creanceCarryBack,
+    dividendes,
     resNet,
     resNetSeries: mc.resNet,
     caf,

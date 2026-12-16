@@ -282,6 +282,7 @@ export interface FinancementBaseResult {
   pretsAccordes: Record<FinKey, number>;
   /** Réductions de capital remboursées aux associés (emploi). */
   reductionCapital: Record<FinKey, number>;
+  dividendes: Record<FinKey, number>;
   /** Total des ressources = apports + CC + emprunts + CAF + subventions. */
   totalRessources: Record<FinKey, number>;
 }
@@ -331,6 +332,8 @@ export function buildFinancementBase(
   };
   const red = seriesReductionsCapital(data.operationsCapital ?? [], fc.calendar.dureesMois, (d) => fc.calendar.dateToSlot(d)).parExercice;
   const reductionCapital: Record<FinKey, number> = { y0: 0, ...red };
+  // Dividendes versés aux associés
+  const dividendes: Record<FinKey, number> = { y0: 0, ...fc.dividendes };
 
   const totalRessources: Record<FinKey, number> = {
     y0: apportsCapital.y0 + apportsCC.y0 + nouveauxEmprunts.y0 + caf.y0 + subventionsInvest.y0 + cessionsImmo.y0,
@@ -357,6 +360,7 @@ export function buildFinancementBase(
     cessionsImmo,
     pretsAccordes,
     reductionCapital,
+    dividendes,
     totalRessources,
   };
 }
