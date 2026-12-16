@@ -156,48 +156,38 @@ export function ponctuelMonthly(
 }
 
 /**
- * Distribue un total annuel selon la fréquence de paiement.
- *  - MENSUELLE    → ÷ 12
- *  - TRIMESTRIELLE→ 4 versements à partir du mois de paiement
- *  - ANNUELLE     → tout au mois de paiement
+ * Distribue le montant d'un exercice selon la fréquence de paiement.
+ *  - MENSUELLE     → réparti sur tous les mois de l'exercice
+ *  - TRIMESTRIELLE → une échéance tous les 3 mois à partir du mois de paiement
+ *  - SEMESTRIELLE  → une échéance tous les 6 mois
+ *  - ANNUELLE      → une échéance tous les 12 mois
+ * Le montant est partagé entre les échéances qui tombent dans l'exercice
+ * (4 / 2 / 1 sur 12 mois ; moins sur un exercice court, plus sur un exercice long).
  */
 export function distributeByFrequency(
   total: number,
   frequence: string | null | undefined,
-  moisPaiement: number | null | undefined, // 1..12
+  moisPaiement: number | null | undefined, // 1..12, relatif au début de l'exercice
   nMois = 12,
 ): MonthlySeries {
   const series = zeroSeries(nMois);
-  if (total === 0) return series;
+  if (total === 0 || nMois <= 0) return series;
   const freq = (frequence ?? "MENSUELLE").toUpperCase();
-  const mois = moisPaiement ?? 1;
-  switch (freq) {
-    case "MENSUELLE":
-      return uniform(total, nMois);
-    case "TRIMESTRIELLE": {
-      const quarter = total / 4;
-      const starts = [mois - 1, mois + 2, mois + 5, mois + 8].map(
-        (m) => ((m % 12) + 12) % 12,
-      );
-      for (const idx of starts) { if (idx < nMois) series[idx]! += quarter; }
-      return series;
-    }
-    case "SEMESTRIELLE": {
-      const half = total / 2;
-      const idx1 = (mois - 1 + 12) % 12;
-      const idx2 = ((mois - 1 + 6) % 12 + 12) % 12;
-      if (idx1 < nMois) series[idx1]! += half;
-      if (idx2 < nMois) series[idx2]! += half;
-      return series;
-    }
-    case "ANNUELLE": {
-      const idx = (mois - 1 + 12) % 12;
-      if (idx < nMois) series[idx] = total;
-      return series;
-    }
-    default:
-      return uniform(total, nMois);
-  }
+  const periode =
+    freq === "TRIMESTRIELLE" ? 3 : freq === "SEMESTRIELLE" ? 6 : freq === "ANNUELLE" ? 12 : 0;
+  if (periode === 0) return uniform(total, nMois);
+
+  // Échéances : mois de paiement puis tous les `periode` mois, dans les limites de
+  // l'exercice. Le montant de l'exercice est réparti entre ses échéances, de sorte
+  // qu'aucun montant n'est perdu sur un exercice court (ou long).
+  // Sur 12 mois, on retrouve exactement les échéances habituelles (4, 2 ou 1).
+  const debut = (((moisPaiement ?? 1) - 1) % periode + periode) % periode;
+  const echeances: number[] = [];
+  for (let m = debut; m < nMois; m += periode) echeances.push(m);
+  if (echeances.length === 0) echeances.push(nMois - 1);
+  const part = total / echeances.length;
+  for (const m of echeances) series[m]! += part;
+  return series;
 }
 
 /**

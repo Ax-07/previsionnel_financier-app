@@ -26,7 +26,7 @@ import {
   salarieMonthlyBrut,
   shiftSeries,
   shiftSeriesWeighted,
-  isQuarterlyDecaissement,
+  planPaiementIS,
 } from "@/lib/finance/tresorerie-engine";
 import type { TVACalcResult } from "@/lib/finance/calculs/calc-tva";
 import {
@@ -619,14 +619,11 @@ export function calcDecaissements(
       );
       decTVA.y1 = s1; decTVA.y2 = s2; decTVA.y3 = s3;
     }
-    // Convention : 3 acomptes dans l'exercice courant (M3, M6, M9) + solde exercice précédent (M12).
-    // Cohérent avec dettesIS = IS/4 dans le BFR (1 acompte en attente à la clôture).
-    // Formule : decIS_Y = 3/4·IS_Y + 1/4·IS_{Y-1}  ←→  IS_Y + dette_{Y-1} − dette_Y
-    const decIS: Yk3 = zeroYk3(nMoisCtx);
+    // Calendrier légal (planPaiementIS) : pas d'acompte le 1er exercice, acomptes sur
+    // l'IS précédent, solde après la clôture. Cohérent avec dettesIS du BFR.
+    let decIS: Yk3 = zeroYk3(nMoisCtx);
     if (isIS && parametresIS?.isEnabled !== false) {
-      decIS.y1 = isQuarterlyDecaissement(isParAnnee.y1, 0, nMoisCtx.y1);                          // pas d'IS en Y0
-      decIS.y2 = isQuarterlyDecaissement(isParAnnee.y2, isParAnnee.y1, nMoisCtx.y2);
-      decIS.y3 = isQuarterlyDecaissement(isParAnnee.y3, isParAnnee.y2, nMoisCtx.y3);
+      decIS = planPaiementIS(isParAnnee, nMoisCtx, yearStarts).series;
     }
     return { decTVACollectee, decTVADeductible, decTVA, decIS };
   }

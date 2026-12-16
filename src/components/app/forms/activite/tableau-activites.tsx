@@ -373,7 +373,7 @@ export function TableauActivites({
             {showN1 && <Th className="w-24 text-center">{y2Label}</Th>}
             {showN2 && <Th className="w-14 text-center">% Év.</Th>}
             {showN2 && <Th className="w-24 text-center">{y3Label}</Th>}
-            <Th className="w-16 text-center">Tx marge</Th>
+            <Th className="w-16 text-center"><span title="Taux de marque : marge / prix de vente HT. Achats consommés = CA × (1 − taux).">Tx marque</span></Th>
             <Th className="w-14 text-center">Stocks</Th>
             <Th className="w-14 text-center">Règl. client</Th>
             <Th className="w-16 text-center">TVA ventes</Th>

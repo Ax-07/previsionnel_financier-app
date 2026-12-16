@@ -10,7 +10,7 @@ import {
   computeStocksAchatsSeries,
   type MonthlySeries,
 } from "@/lib/finance/calculs/monthly";
-import { encoursFinExercice, salarieMonthlyBrut } from "@/lib/finance/tresorerie-engine";
+import { encoursFinExercice, planPaiementIS, salarieMonthlyBrut } from "@/lib/finance/tresorerie-engine";
 import { chargeExtTTCSeries } from "@/lib/finance/calculs/decaissements";
 import {
   simulerTresorerieUrssafSur3Ans,
@@ -19,6 +19,7 @@ import {
   remuTNSBase,
 } from "@/lib/calcul/taux-tns";
 import type { RegimeSocial } from "@/lib/schemas/personnel";
+import { buildScenarioCalendar, type ScenarioCalendar } from "@/lib/finance/pipeline/calendar";
 
 type YearAcc4 = Record<YearKey4, number>;
 
@@ -484,17 +485,18 @@ export function calcBfr(
   const { y1: dpY1, y2: dpY2, y3: dpY3 } = calcDettesPersonnelTNS(data, fc.moisDebut);
   const dettesPersonnel: YearAcc4 = { y0: 0, y1: dpY1, y2: dpY2, y3: dpY3 };
 
-  // IS : dette bilan = IS restant à payer à la clôture de l'exercice.
-  // Le tableau de trésorerie décaisse 3 acomptes trimestriels sur 4 dans l'exercice
-  // (3/4 × IS_courant + 1/4 × IS_précédent), le 4e acompte (solde) est payé au Q1 suivant.
-  // → Dette bilan = IS_courant − IS_décaissé_dans_exercice = 1/4 × IS_courant.
-  // Cohérent avec : decIS_Y = 3/4·IS_Y + 1/4·IS_{Y-1} ←→ IS_Y + dette_{Y-1} − dette_Y.
-  const dettesIS: YearAcc4 = {
-    y0: 0,
-    y1: fc.isParAnnee.y1 / 4,      // solde IS Y1 restant à payer (Q1 Y2)
-    y2: fc.isParAnnee.y2 / 4,      // solde IS Y2 restant à payer (Q1 Y3)
-    y3: fc.isParAnnee.y3 / 4,      // solde IS Y3 restant à payer (Q1 Y4)
-  };
+  // IS : dette au bilan = IS de l'exercice − acomptes versés pendant l'exercice
+  // (planPaiementIS, même calendrier que le plan de trésorerie ; négative = créance).
+  const calendrierIS =
+    (fc as { calendar?: ScenarioCalendar }).calendar ??
+    (typeof data.calendar?.dateToSlot === "function" ? data.calendar : null) ??
+    buildScenarioCalendar({
+      dossierDateDemarrage: data.dateDemarrage,
+      dossierDureeProjection: data.dureeProjection,
+      parametres: data.scenario.parametres,
+    });
+  const planIS = planPaiementIS(fc.isParAnnee, nMoisCtx, calendrierIS.yearStarts);
+  const dettesIS: YearAcc4 = { y0: 0, ...planIS.dette };
 
   // ── Créances clients (cash immobilisé en attente de paiement) ─────────────
   // Règle §12.3 : créancesClients[y] = CA_TTC du dernier mois réel × (délaiClients / 30)

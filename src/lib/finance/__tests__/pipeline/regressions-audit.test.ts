@@ -22,6 +22,8 @@ import { computeSoldeMonthly } from "@/lib/finance/tresorerie-engine";
 import { buildBilanRows } from "@/lib/finance/aggregations/bilan";
 import { buildPlanFinancementRows } from "@/lib/finance/aggregations/plan-financement";
 import { calculerEcheancier, type ParamsEcheancier } from "@/lib/calcul/echeancier";
+import { calcISParAnnee } from "@/lib/finance/calculs/is";
+import { calcSeuil } from "@/lib/finance/calculs/seuil";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import {
   ACTIVITE_CREATION,
@@ -113,6 +115,28 @@ const APPORT_NATURE = {
   id: "an", libelle: "Véhicule apporté", type: "APPORT_NATURE", montant: 10000,
   dateApport: new Date("2026-01-01"), hypothese: "COMMUNE",
 };
+
+/** Scénario avec exercices de durées données (1er exercice démarrant le 1er septembre 2026). */
+function exercices(dureeY1: number, overrides: Record<string, unknown> = {}): ScenarioFinData {
+  const debut = new Date("2026-09-01");
+  const cloture = (mois: number) => new Date(debut.getFullYear(), debut.getMonth() + mois, 0);
+  return scenario({
+    ...overrides,
+    scenario: {
+      ...SCENARIO_CREATION.scenario,
+      parametres: {
+        ...(SCENARIO_CREATION.scenario.parametres ?? {}),
+        dateDebutExerciceN: debut,
+        dureePrevisionnelle: 3,
+        exercices: [
+          { ordre: 1, dateCloture: cloture(dureeY1), duree: dureeY1, annee: 2026 },
+          { ordre: 2, dateCloture: cloture(dureeY1 + 12), duree: 12, annee: 2027 },
+          { ordre: 3, dateCloture: cloture(dureeY1 + 24), duree: 12, annee: 2028 },
+        ],
+      },
+    },
+  });
+}
 
 /** Solde de fin d'exercice du plan de trésorerie mensuel (flux directs). */
 function soldePlan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
@@ -305,6 +329,86 @@ describe("Immobilisations et actifs sans décaissement", () => {
   });
 });
 
+// ── 2 quater. IS, exercices de durée ≠ 12 mois, seuil de rentabilité ────────
+
+describe("Impôt sur les sociétés", () => {
+  it("plafond du taux réduit proratisé sur un exercice de 4 mois", () => {
+    const fc = buildFinCalc(exercices(4), new Date("2026-01-01"));
+    const plafond = (42500 * 4) / 12;
+    const base = fc.resCourant.y1;
+    expect(fc.calendar.dureesMois.y1).toBe(4);
+    expect(fc.isParAnnee.y1).toBeCloseTo(plafond * 0.15 + (base - plafond) * 0.25, 2);
+  });
+
+  it("crédit d'impôt non imputé reporté sur l'exercice suivant", () => {
+    const zero = { y1: 0, y2: 0, y3: 0 };
+    const is = calcISParAnnee(
+      { y1: -10000, y2: 50000, y3: 50000 }, zero, zero,
+      { isEnabled: true, creditImpotN: 3000 } as never, true,
+    );
+    // Y2 : base 40 000 → 6 000 d'IS brut − 3 000 de crédit reporté
+    expect(is.y1).toBe(0);
+    expect(is.y2).toBeCloseTo(6000 - 3000, 2);
+  });
+
+  it("aucun acompte la 1re année ; dette d'IS au bilan = IS de l'exercice", () => {
+    const fc = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+    const { dec } = soldePlan(SCENARIO_CREATION);
+    expect(dec.decIS.y1.reduce((a, b) => a + b, 0)).toBe(0);
+    const dette = buildBilanRows(SCENARIO_CREATION, fc).rows.find((r) => r.key === "dettes_is")?.values.y1.amount ?? 0;
+    expect(dette).toBeCloseTo(fc.isParAnnee.y1, 2);
+  });
+});
+
+describe("Exercices de durée différente de 12 mois", () => {
+  const charge = (frequence: string) =>
+    ligne({ montantN: 1200, montantN1: 1200, montantN2: 1200, frequence, moisPaiement: null, tauxTVA: 20, detailCalc: null });
+
+  for (const frequence of ["MENSUELLE", "TRIMESTRIELLE", "SEMESTRIELLE", "ANNUELLE"]) {
+    it(`charge ${frequence.toLowerCase()} : montant de l'exercice conservé (4 et 18 mois)`, () => {
+      for (const duree of [4, 18]) {
+        const fc = buildFinCalc(exercices(duree, { services: [charge(frequence)] }), new Date("2026-01-01"));
+        expect(fc.services.y1).toBeCloseTo(1200, 2);
+      }
+    });
+  }
+
+  it("charge trimestrielle sur 18 mois : 6 échéances", () => {
+    const fc = buildFinCalc(exercices(18, { services: [charge("TRIMESTRIELLE")] }), new Date("2026-01-01"));
+    expect(fc.monthlyCalc.services.y1.filter((v) => v > 0)).toHaveLength(6);
+  });
+});
+
+describe("Seuil de rentabilité", () => {
+  it("marge sur coûts variables − coûts fixes = résultat courant", () => {
+    const data = scenario({
+      emprunts: [emprunt()],
+      services: [ligne({ montantN: 12000, montantN1: 12000, montantN2: 12000, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
+      subventionsExploitation: [ligne()],
+      financiersProduits: [ligne({ montantN: 800, montantN1: 800, montantN2: 800 })],
+    });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    const rows = calcSeuil(fc.filteredData, fc).rows;
+    const v = (key: string, k: (typeof YK)[number]) => rows.find((r) => r.key === key)?.values[k].amount ?? 0;
+    for (const k of YK) {
+      expect(v("marge_cv", k) - v("total_cf", k)).toBeCloseTo(fc.resCourant[k], 2);
+      // au seuil, la marge sur coûts variables couvre exactement les coûts fixes
+      expect((v("seuil_eco", k) * v("taux_marge_cv", k)) / 100).toBeCloseTo(v("total_cf", k), 2);
+    }
+    expect(v("charges_fin_nettes", "y1")).toBeCloseTo(fc.chargesFinTotal.y1 - fc.produitsFinanciers.y1, 2);
+  });
+
+  it("charges en % du CA classées en coûts variables", () => {
+    const data = scenario({
+      services: [ligne({ montantN: 9000, montantN1: 9000, montantN2: 9000, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: { modeCalc: "POURCENTAGE_CA" } })],
+    });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    const rows = calcSeuil(fc.filteredData, fc).rows;
+    expect(rows.find((r) => r.key === "charges_ext_variables")?.values.y1.amount).toBeCloseTo(9000, 2);
+    expect(rows.find((r) => r.key === "charges_ext")?.values.y1.amount).toBeCloseTo(0, 2);
+  });
+});
+
 // ── 3. Plan de trésorerie = bilan ────────────────────────────────────────────
 
 const PARAMS = SCENARIO_CREATION.scenario.parametres as Record<string, unknown>;
@@ -368,6 +472,14 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
     productionsImmobilisees: [{ id: "p", libelle: "Agencement réalisé en interne", hypothese: "COMMUNE", actif: true, montant: 8000, date: "2026-06-01" }],
   }),
   "apport en nature": scenario({ apports: [APPORT_NATURE] }),
+  // I1 à I3 — exercices courts / longs, calendrier de l'IS
+  "1er exercice de 4 mois, charge trimestrielle et emprunt": exercices(4, {
+    emprunts: [emprunt({ dateDéblocage: "2026-09-15" })],
+    services: [ligne({ montantN: 1200, montantN1: 4800, montantN2: 4800, frequence: "TRIMESTRIELLE", tauxTVA: 20, detailCalc: null })],
+  }),
+  "1er exercice de 18 mois": exercices(18, {
+    services: [ligne({ montantN: 18000, montantN1: 12000, montantN2: 12000, frequence: "SEMESTRIELLE", tauxTVA: 20, detailCalc: null })],
+  }),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],

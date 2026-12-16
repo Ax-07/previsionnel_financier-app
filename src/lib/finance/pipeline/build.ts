@@ -131,6 +131,7 @@ export function buildFinCalc(
     _ajustementNet,
     d.parametresIS,
     d.isIS,
+    calendar.dureesMois,
   );
 
   // Passe 2 : re-calcul avec IS réel — séries mensuelles (resNet, caf, isSeries) correctes

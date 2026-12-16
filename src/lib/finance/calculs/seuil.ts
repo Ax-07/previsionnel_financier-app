@@ -109,157 +109,79 @@ function mkSection(key: string, label: string): BreakEvenRow {
  * @param fc   - Résultat du moteur financier (source unique de vérité pour les coûts fixes)
  */
 export function calcSeuil(
-  data: Pick<ScenarioFinData, "activites" | "subventionsExploitation" | "isIS">,
+  data: Pick<ScenarioFinData, "activites" | "subventionsExploitation" | "isIS"> &
+    Partial<Pick<ScenarioFinData, "fournitures" | "services">>,
   fc: FinCalcResult,
 ): BreakEvenData {
-  const { activites, subventionsExploitation: subventions, isIS } = data;
+  const YKS = ["y1", "y2", "y3"] as const;
+  const map = (f: (k: YearKey) => number): Record<YearKey, number> => ({ y1: f("y1"), y2: f("y2"), y3: f("y3") });
 
-  // ── Base d'activité ─────────────────────────────────────────────────────────
-  const caRows = activites
-    .filter((a) => a.actif !== false)
-    .map((a) => ({
-      montantN: n(a.montantN),
-      montantN1: n(a.montantN1),
-      montantN2: n(a.montantN2),
-      tauxMarge: n(a.tauxMarge),
-      typeActivite: a.typeActivite,
-    }));
+  // ── Base d'activité : chiffre d'affaires (commissions HT incluses) ─────────
+  const ventesProduction = map((k) => fc.ca[k]);
 
-  const subventionsTotal: Record<YearKey, number> = {
-    y1: subventions.filter((s) => s.actif !== false).reduce((acc, s) => acc + n(s.montantN), 0),
-    y2: subventions.filter((s) => s.actif !== false).reduce((acc, s) => acc + n(s.montantN1), 0),
-    y3: subventions.filter((s) => s.actif !== false).reduce((acc, s) => acc + n(s.montantN2), 0),
-  };
-
-  const caBase: Record<YearKey, number> = {
-    y1: caRows.reduce((s, r) => s + r.montantN, 0),
-    y2: caRows.reduce((s, r) => s + r.montantN1, 0),
-    y3: caRows.reduce((s, r) => s + r.montantN2, 0),
-  };
-
-  // Convention Option B : CA + subventions d'exploitation (suivant PCG)
-  // Commissions HT (activités commissionnées) : chiffre d'affaires sans coût variable direct
-  const ventesProduction: Record<YearKey, number> = {
-    y1: caBase.y1 + fc.commissionsTotal.y1 + subventionsTotal.y1,
-    y2: caBase.y2 + fc.commissionsTotal.y2 + subventionsTotal.y2,
-    y3: caBase.y3 + fc.commissionsTotal.y3 + subventionsTotal.y3,
-  };
-
-  // ── Coûts variables : achats consommés (PRIMAL = CA × coef) ─────────────────
-  const achatsRows = caRows
-    .filter((r) => r.typeActivite !== "PRESTATION_SERVICES")
-    .map((r) => ({
-      montantN: r.montantN * Math.max(0, 1 - r.tauxMarge / 100),
-      montantN1: r.montantN1 * Math.max(0, 1 - r.tauxMarge / 100),
-      montantN2: r.montantN2 * Math.max(0, 1 - r.tauxMarge / 100),
-    }));
-
-  const achatsConsommes: Record<YearKey, number> = {
-    y1: achatsRows.reduce((s, r) => s + r.montantN, 0),
-    y2: achatsRows.reduce((s, r) => s + r.montantN1, 0),
-    y3: achatsRows.reduce((s, r) => s + r.montantN2, 0),
-  };
-
-  const totalCoutsVariables: Record<YearKey, number> = {
-    y1: achatsConsommes.y1,
-    y2: achatsConsommes.y2,
-    y3: achatsConsommes.y3,
-  };
+  // ── Coûts variables : achats consommés + charges externes saisies en % du CA ─
+  const achatsConsommes = map((k) => fc.achatsConsommes[k]);
+  const montantKey = { y1: "montantN", y2: "montantN1", y3: "montantN2" } as const;
+  const chargesExtVariables = map((k) =>
+    [...(data.fournitures ?? []), ...(data.services ?? [])]
+      .filter((c) => c.actif !== false && (c.detailCalc as { modeCalc?: string } | null)?.modeCalc === "POURCENTAGE_CA")
+      .reduce((acc, c) => acc + n(c[montantKey[k]]), 0),
+  );
+  const totalCoutsVariables = map((k) => achatsConsommes[k] + chargesExtVariables[k]);
 
   // ── Marge sur coût variable ──────────────────────────────────────────────────
-  const margeCV: Record<YearKey, number> = {
-    y1: ventesProduction.y1 - totalCoutsVariables.y1,
-    y2: ventesProduction.y2 - totalCoutsVariables.y2,
-    y3: ventesProduction.y3 - totalCoutsVariables.y3,
-  };
+  const margeCV = map((k) => ventesProduction[k] - totalCoutsVariables[k]);
+  const tauxMargeCVPct = map((k) => (ventesProduction[k] > 0 ? (margeCV[k] / ventesProduction[k]) * 100 : 0));
 
-  const tauxMargeCVPct: Record<YearKey, number> = {
-    y1: ventesProduction.y1 > 0 ? (margeCV.y1 / ventesProduction.y1) * 100 : 0,
-    y2: ventesProduction.y2 > 0 ? (margeCV.y2 / ventesProduction.y2) * 100 : 0,
-    y3: ventesProduction.y3 > 0 ? (margeCV.y3 / ventesProduction.y3) * 100 : 0,
-  };
-
-  // ── Coûts fixes (depuis fc — source unique de vérité) ───────────────────────
-  const chargesExternes: Record<YearKey, number> = {
-    y1: fc.fournitures.y1 + fc.services.y1,
-    y2: fc.fournitures.y2 + fc.services.y2,
-    y3: fc.fournitures.y3 + fc.services.y3,
-  };
+  // ── Coûts fixes : définis pour que MCV − CF = résultat courant ───────────────
+  const chargesExternes = map((k) => fc.chargesExternes[k] - chargesExtVariables[k]);
   const chargesPersonnel = fc.chargesPersonnel.total;
-  const totalDotations: Record<YearKey, number> = {
-    y1: fc.dotationsAmort.y1 + fc.dotationsProvisions.y1,
-    y2: fc.dotationsAmort.y2 + fc.dotationsProvisions.y2,
-    y3: fc.dotationsAmort.y3 + fc.dotationsProvisions.y3,
-  };
+  const totalDotations = map((k) => fc.dotationsAmort[k] + fc.dotationsProvisions[k] - fc.reprises[k]);
   const impotsEtTaxes = fc.impotsTaxes;
+  const chargesFinNettes = map((k) => fc.chargesFinTotal[k] - fc.produitsFinanciers[k]);
+  // Autres éléments d'exploitation (signe « coût ») : subventions, production immobilisée,
+  // transferts et autres produits de gestion viennent en déduction des coûts fixes.
+  const autresNets = map(
+    (k) => fc.autresChargesGestion[k] - fc.autresProdGestion[k] - fc.transferts[k] - fc.subventions[k] - fc.prodImmo[k],
+  );
+  const totalCoutsFixes = map(
+    (k) => chargesExternes[k] + chargesPersonnel[k] + totalDotations[k] + impotsEtTaxes[k] + chargesFinNettes[k] + autresNets[k],
+  );
 
-  const totalCoutsFixes: Record<YearKey, number> = {
-    y1: chargesExternes.y1 + chargesPersonnel.y1 + totalDotations.y1 + impotsEtTaxes.y1 - fc.reprises.y1,
-    y2: chargesExternes.y2 + chargesPersonnel.y2 + totalDotations.y2 + impotsEtTaxes.y2 - fc.reprises.y2,
-    y3: chargesExternes.y3 + chargesPersonnel.y3 + totalDotations.y3 + impotsEtTaxes.y3 - fc.reprises.y3,
-  };
-
-  // ── Résultat courant (exploitation uniquement) ───────────────────────────────
-  const totalCharges: Record<YearKey, number> = {
-    y1: totalCoutsVariables.y1 + totalCoutsFixes.y1,
-    y2: totalCoutsVariables.y2 + totalCoutsFixes.y2,
-    y3: totalCoutsVariables.y3 + totalCoutsFixes.y3,
-  };
-  const resExpl: Record<YearKey, number> = {
-    y1: ventesProduction.y1 - totalCharges.y1,
-    y2: ventesProduction.y2 - totalCharges.y2,
-    y3: ventesProduction.y3 - totalCharges.y3,
-  };
-
-  // IS et capital depuis fc (source unique de vérité)
-  const remboursementCapital = fc.capitalRembourse;
-  const isParAnnee = fc.isParAnnee;
+  // Résultat courant (= fc.resCourant, par construction)
+  const resExpl = map((k) => margeCV[k] - totalCoutsFixes[k]);
 
   // ── Seuil de rentabilité économique ─────────────────────────────────────────
   // null = non calculable (marge sur coût variable nulle → seuil mathématiquement infini)
   const ZERO: Record<YearKey, number> = { y1: 0, y2: 0, y3: 0 };
-  const seuilEco: Record<YearKey, number | null> = {
-    y1: tauxMargeCVPct.y1 !== 0 ? totalCoutsFixes.y1 / (tauxMargeCVPct.y1 / 100) : null,
-    y2: tauxMargeCVPct.y2 !== 0 ? totalCoutsFixes.y2 / (tauxMargeCVPct.y2 / 100) : null,
-    y3: tauxMargeCVPct.y3 !== 0 ? totalCoutsFixes.y3 / (tauxMargeCVPct.y3 / 100) : null,
-  };
+  const seuilEco: Record<YearKey, number | null> = { y1: null, y2: null, y3: null };
+  for (const k of YKS) seuilEco[k] = tauxMargeCVPct[k] !== 0 ? totalCoutsFixes[k] / (tauxMargeCVPct[k] / 100) : null;
 
-  const excedentEco: Record<YearKey, number | null> = {
-    y1: seuilEco.y1 !== null ? ventesProduction.y1 - seuilEco.y1 : null,
-    y2: seuilEco.y2 !== null ? ventesProduction.y2 - seuilEco.y2 : null,
-    y3: seuilEco.y3 !== null ? ventesProduction.y3 - seuilEco.y3 : null,
-  };
+  const excedentEco: Record<YearKey, number | null> = { y1: null, y2: null, y3: null };
+  for (const k of YKS) excedentEco[k] = seuilEco[k] !== null ? ventesProduction[k] - seuilEco[k]! : null;
 
-  const pointMortEco: Record<YearKey, number | null> = {
-    y1: seuilEco.y1 !== null && ventesProduction.y1 > 0 ? (seuilEco.y1 / ventesProduction.y1) * 365 : (seuilEco.y1 !== null ? 0 : null),
-    y2: seuilEco.y2 !== null && ventesProduction.y2 > 0 ? (seuilEco.y2 / ventesProduction.y2) * 365 : (seuilEco.y2 !== null ? 0 : null),
-    y3: seuilEco.y3 !== null && ventesProduction.y3 > 0 ? (seuilEco.y3 / ventesProduction.y3) * 365 : (seuilEco.y3 !== null ? 0 : null),
+  // Point mort : jours de l'exercice nécessaires pour atteindre le seuil (CA supposé régulier)
+  const joursExercice = map((k) => (fc.calendar?.dureesMois?.[k] ?? 12) * (365 / 12));
+  const pointMort = (seuil: Record<YearKey, number | null>): Record<YearKey, number | null> => {
+    const out: Record<YearKey, number | null> = { y1: null, y2: null, y3: null };
+    for (const k of YKS) {
+      out[k] = seuil[k] === null ? null : ventesProduction[k] > 0 ? (seuil[k]! / ventesProduction[k]) * joursExercice[k] : 0;
+    }
+    return out;
   };
+  const pointMortEco = pointMort(seuilEco);
 
-  // ── Seuil de rentabilité financier ───────────────────────────────────────────
-  const chargesSupplementaires: Record<YearKey, number> = {
-    y1: remboursementCapital.y1 + isParAnnee.y1,
-    y2: remboursementCapital.y2 + isParAnnee.y2,
-    y3: remboursementCapital.y3 + isParAnnee.y3,
-  };
-
-  const seuilFin: Record<YearKey, number | null> = {
-    y1: tauxMargeCVPct.y1 !== 0 ? (totalCoutsFixes.y1 + chargesSupplementaires.y1) / (tauxMargeCVPct.y1 / 100) : null,
-    y2: tauxMargeCVPct.y2 !== 0 ? (totalCoutsFixes.y2 + chargesSupplementaires.y2) / (tauxMargeCVPct.y2 / 100) : null,
-    y3: tauxMargeCVPct.y3 !== 0 ? (totalCoutsFixes.y3 + chargesSupplementaires.y3) / (tauxMargeCVPct.y3 / 100) : null,
-  };
-
-  const excedentFin: Record<YearKey, number | null> = {
-    y1: seuilFin.y1 !== null ? ventesProduction.y1 - seuilFin.y1 : null,
-    y2: seuilFin.y2 !== null ? ventesProduction.y2 - seuilFin.y2 : null,
-    y3: seuilFin.y3 !== null ? ventesProduction.y3 - seuilFin.y3 : null,
-  };
-
-  const pointMortFin: Record<YearKey, number | null> = {
-    y1: seuilFin.y1 !== null && ventesProduction.y1 > 0 ? (seuilFin.y1 / ventesProduction.y1) * 365 : (seuilFin.y1 !== null ? 0 : null),
-    y2: seuilFin.y2 !== null && ventesProduction.y2 > 0 ? (seuilFin.y2 / ventesProduction.y2) * 365 : (seuilFin.y2 !== null ? 0 : null),
-    y3: seuilFin.y3 !== null && ventesProduction.y3 > 0 ? (seuilFin.y3 / ventesProduction.y3) * 365 : (seuilFin.y3 !== null ? 0 : null),
-  };
+  // ── Point mort de trésorerie (seuil « financier ») ──────────────────────────
+  // Coûts fixes décaissés : sans les dotations nettes (non décaissées), avec le
+  // remboursement du capital des emprunts. L'IS est nul au seuil, il n'est pas ajouté.
+  const remboursementCapital = fc.capitalRembourse;
+  const dotationsNonDecaissees = totalDotations;
+  const coutsFixesDecaisses = map((k) => totalCoutsFixes[k] - dotationsNonDecaissees[k] + remboursementCapital[k]);
+  const seuilFin: Record<YearKey, number | null> = { y1: null, y2: null, y3: null };
+  for (const k of YKS) seuilFin[k] = tauxMargeCVPct[k] !== 0 ? coutsFixesDecaisses[k] / (tauxMargeCVPct[k] / 100) : null;
+  const excedentFin: Record<YearKey, number | null> = { y1: null, y2: null, y3: null };
+  for (const k of YKS) excedentFin[k] = seuilFin[k] !== null ? ventesProduction[k] - seuilFin[k]! : null;
+  const pointMortFin = pointMort(seuilFin);
 
   // ── Assemblage des lignes ─────────────────────────────────────────────────────
   const vp = ventesProduction;
@@ -281,6 +203,9 @@ export function calcSeuil(
 
     mkSection("sec_cv", "Coûts variables"),
     mkRow("achats_consommes", "Achats consommés", undefined, "indent", true, achatsConsommes, vp),
+    ...(YKS.some((k) => chargesExtVariables[k] !== 0)
+      ? [mkRow("charges_ext_variables", "Charges externes proportionnelles au CA", undefined, "indent", true, chargesExtVariables, vp)]
+      : []),
     mkRow("total_cv", "Total coûts variables", "=", "subtotal", true, totalCoutsVariables, vp),
 
     mkRow("marge_cv", "Marge sur coût variable", "=", "highlight", true, margeCV, vp),
@@ -289,8 +214,14 @@ export function calcSeuil(
     mkSection("sec_cf", "Coûts fixes"),
     mkRow("charges_ext", "Charges externes", undefined, "indent", true, chargesExternes, vp),
     mkRow("charges_pers", "Charges de personnel", undefined, "indent", true, chargesPersonnel, vp),
-    mkRow("dotations", "Dotations aux amortissements", undefined, "indent", true, totalDotations, vp),
+    mkRow("dotations", "Dotations nettes aux amortissements et provisions", undefined, "indent", true, totalDotations, vp),
     mkRow("impots_taxes", "Impôts et taxes", undefined, "indent", true, impotsEtTaxes, vp),
+    ...(YKS.some((k) => chargesFinNettes[k] !== 0)
+      ? [mkRow("charges_fin_nettes", "Charges financières nettes", undefined, "indent", true, chargesFinNettes, vp)]
+      : []),
+    ...(YKS.some((k) => autresNets[k] !== 0)
+      ? [mkRow("autres_nets", "Autres charges − autres produits d'exploitation (subventions…)", undefined, "indent", true, autresNets, vp)]
+      : []),
     mkRow("total_cf", "Total coûts fixes", "=", "subtotal", true, totalCoutsFixes, vp),
 
     mkRow("resultat", "Résultat courant avant impôt", "=", "highlight", true, resExpl, vp),
@@ -332,16 +263,14 @@ export function calcSeuil(
     },
 
     mkSeparator("sep_fin"),
-    mkSection("sec_fin", "Seuil de rentabilité financier"),
-    ...(remboursementCapital.y1 !== 0 || remboursementCapital.y2 !== 0 || remboursementCapital.y3 !== 0
+    mkSection("sec_fin", "Point mort de trésorerie"),
+    mkRow("dotations_non_decaissees", "− Dotations nettes (non décaissées)", "−", "indent", false, dotationsNonDecaissees, ZERO),
+    ...(YKS.some((k) => remboursementCapital[k] !== 0)
       ? [mkRow("remboursement_capital", "+ Remboursement des emprunts (capital)", "+", "indent", false, remboursementCapital, ZERO)]
-      : []),
-    ...(isIS && (isParAnnee.y1 !== 0 || isParAnnee.y2 !== 0 || isParAnnee.y3 !== 0)
-      ? [mkRow("is_annee", "+ Impôt sur les sociétés", "+", "indent", false, isParAnnee, ZERO)]
       : []),
     {
       key: "seuil_fin",
-      label: "Seuil de rentabilité financier",
+      label: "Point mort de trésorerie (CA nécessaire)",
       style: "highlight" as const,
       showPct: false,
       values: {
@@ -363,7 +292,7 @@ export function calcSeuil(
     },
     {
       key: "point_mort_fin",
-      label: "Point mort financier (jours)",
+      label: "Point mort de trésorerie (jours)",
       style: "normal" as const,
       showPct: false,
       values: {

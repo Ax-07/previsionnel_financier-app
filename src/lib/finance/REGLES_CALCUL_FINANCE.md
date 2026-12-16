@@ -319,7 +319,7 @@ achatsConsommés = CA × (1 − tauxMarge / 100)
 ```
 
 > Seules les activités hors `PRESTATION_SERVICES` génèrent des achats.
-> Le `tauxMarge` est un pourcentage (0-100). Si `tauxMarge = 30%`, les achats = 70% du CA.
+> Le `tauxMarge` est un **taux de marque** (marge / prix de vente HT), en pourcentage (0-100). Si `tauxMarge = 30%`, les achats = 70% du CA.
 
 ### 6.2 Stock final (convention 360 jours — RCA)
 
@@ -728,15 +728,23 @@ baseFiscale_Y3 = resCourant.y3 + resExcep.y3 + ajustement.y3 + reportY2
 isMensuel = uniformMonthly(isParAnnee.yX)    // IS / 12 par mois
 ```
 
-### 12.7 IS en trésorerie (4 acomptes)
+### 12.7 IS en trésorerie et au bilan (`planPaiementIS`, CGI art. 1668)
 
 ```txt
-isQuarterly(isTotal) :
-  isTotal/4 aux indices [2, 5, 8, 11]    // M3, M6, M9, M12
+1er exercice      : aucun acompte
+exercice k ≥ 2    : acomptes aux 3e, 6e, 9e, 12e mois = 25 % × IS(k−1) × 12 / durée(k−1)
+                    (seulement si IS(k−1) ramené à 12 mois > 3 000 €)
+solde de k−1      : IS(k−1) − acomptes(k−1), au 15 du 4e mois après la clôture
+                    (15 mai si clôture au 31 décembre) ; négatif = remboursement
+dette IS au bilan : IS(k) − acomptes(k)   (négative = créance)
+```
 
-isQuarterlyDecaissement(isCurrent, isPrevious) :
-  M3, M6, M9 → isCurrent / 4            // 3 acomptes exercice courant
-  M12        → isPrevious / 4            // solde exercice précédent
+### 12.8 Plafond du taux réduit et crédit d'impôt
+
+```txt
+plafond(k) = plafondSaisi × durée(k) / 12        (CGI art. 219 I-b)
+IS(k)      = max(0, IS brut − crédit(k) − crédit reporté)
+crédit non imputé → reporté sur l'exercice suivant
 ```
 
 ---
@@ -1015,6 +1023,14 @@ variationBFR :
 ---
 
 ## 16. Seuil de rentabilité
+
+> Méthode (`calculs/seuil.ts`) : CA (commissions HT incluses) ; coûts variables =
+> achats consommés + charges externes en mode « % du CA » ; coûts fixes = tout le reste,
+> défini pour que MCV − CF = résultat courant (charges financières nettes, dotations
+> nettes, subventions et autres produits d'exploitation en déduction).
+> Point mort de trésorerie = (CF − dotations nettes + remboursement du capital) / taux de MCV.
+> Point mort en jours = seuil / CA × jours de l'exercice.
+
 
 **Fichier source** : `calculs/seuil.ts`
 

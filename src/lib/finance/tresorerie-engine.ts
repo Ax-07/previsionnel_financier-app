@@ -191,26 +191,58 @@ export function isQuarterly(isTotal: number, nMois = 12): MonthlySeries {
 }
 
 /**
- * IS mensuel pour le tableau de trésorerie — 3 acomptes dans l'exercice courant
- * (M3, M6, M9 = indices 2, 5, 8) + solde de l'exercice précédent (M12 = index 11).
+ * Calendrier de paiement de l'IS (CGI art. 1668), source unique pour le plan de
+ * trésorerie et la dette d'IS au bilan :
+ * - 1er exercice : aucun acompte ;
+ * - exercices suivants : 4 acomptes trimestriels (3e, 6e, 9e, 12e mois de l'exercice)
+ *   de 25 % de l'IS de l'exercice précédent ramené à 12 mois, dus seulement si cet IS
+ *   dépasse 3 000 € ;
+ * - solde (IS − acomptes, remboursé s'il est négatif) : le 15 du 4e mois suivant la
+ *   clôture, ou le 15 mai pour un exercice clos le 31 décembre.
  *
- * Cohérent avec dettesIS = IS/4 dans le BFR : la dette fin d'exercice correspond
- * au 4ème acompte décaissé en M12 de l'exercice suivant (solde de régularisation).
- *
- * Formule cash IS : IS_charge + dette_début − dette_fin
- *   = IS_Y + (IS_{Y-1}/4) − (IS_Y/4) = 3/4 IS_Y + IS_{Y-1}/4
- *
- * @param isCurrent  IS de l'exercice en cours (3 acomptes dans l'année)
- * @param isPrevious IS de l'exercice précédent (solde ← 4ème acompte en M12)
+ * `dette` = IS de l'exercice − acomptes versés (négative = créance sur l'État).
  */
-export function isQuarterlyDecaissement(isCurrent: number, isPrevious: number, nMois = 12): MonthlySeries {
-  const s = zeroSeries(nMois);
-  if (isCurrent > 0) {
-    const q = isCurrent / 4;
-    for (const idx of quarterSlots(nMois, false)) s[idx] = (s[idx] ?? 0) + q;
+export function planPaiementIS(
+  isParAnnee: { y1: number; y2: number; y3: number },
+  durees: { y1: number; y2: number; y3: number },
+  yearStarts: readonly [Date, Date, Date, Date],
+): {
+  series: { y1: number[]; y2: number[]; y3: number[] };
+  acomptes: { y1: number; y2: number; y3: number };
+  dette: { y1: number; y2: number; y3: number };
+} {
+  const YK = ["y1", "y2", "y3"] as const;
+  const series = { y1: zeroSeries(durees.y1), y2: zeroSeries(durees.y2), y3: zeroSeries(durees.y3) };
+  const acomptes = { y1: 0, y2: 0, y3: 0 };
+  for (let k = 0; k < 3; k++) {
+    const yk = YK[k]!;
+    const nMois = durees[yk];
+    if (k === 0) continue;
+    const prev = YK[k - 1]!;
+    // Acomptes de l'exercice : 25 % de l'IS précédent ramené à 12 mois
+    const base = durees[prev] > 0 ? (isParAnnee[prev] * 12) / durees[prev] : 0;
+    if (base > 3000) {
+      for (let i = 0; i < nMois; i++) {
+        if ((i + 1) % 3 === 0) {
+          series[yk][i] = (series[yk][i] ?? 0) + base / 4;
+          acomptes[yk] += base / 4;
+        }
+      }
+    }
+    // Solde de l'exercice précédent
+    const clotureDecembre = yearStarts[k]!.getMonth() === 0;
+    const idx = Math.min(clotureDecembre ? 4 : 3, nMois - 1);
+    if (idx >= 0) series[yk][idx] = (series[yk][idx] ?? 0) + isParAnnee[prev] - acomptes[prev];
   }
-  if (isPrevious > 0) s[nMois - 1] = (s[nMois - 1] ?? 0) + isPrevious / 4;
-  return s;
+  return {
+    series,
+    acomptes,
+    dette: {
+      y1: isParAnnee.y1 - acomptes.y1,
+      y2: isParAnnee.y2 - acomptes.y2,
+      y3: isParAnnee.y3 - acomptes.y3,
+    },
+  };
 }
 
 function quarterSlots(nMois: number, includeLast: boolean): number[] {
