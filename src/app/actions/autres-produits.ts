@@ -85,7 +85,7 @@ export async function saveReprises(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreProduitReprise.update({ where: { id: row.id }, data });
+          await tx.autreProduitReprise.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreProduitReprise.create({ data });
         }
@@ -187,7 +187,7 @@ export async function saveProduitsDate(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreProduitDate.update({ where: { id: row.id }, data });
+          await tx.autreProduitDate.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreProduitDate.create({ data });
         }
@@ -276,7 +276,7 @@ export async function saveConstates(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreProduitConstate.update({ where: { id: row.id }, data });
+          await tx.autreProduitConstate.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreProduitConstate.create({ data });
         }

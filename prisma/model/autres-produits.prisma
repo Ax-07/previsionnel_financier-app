@@ -19,6 +19,7 @@ model AutreProduitReprise {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("autre_produit_reprise")
 }
 
@@ -45,6 +46,7 @@ model AutreProduitDate {
   scenarioId String
   scenario   Scenario                  @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("autre_produit_date")
 }
 
@@ -65,6 +67,7 @@ model AutreProduitConstate {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("autre_produit_constate")
 }
 

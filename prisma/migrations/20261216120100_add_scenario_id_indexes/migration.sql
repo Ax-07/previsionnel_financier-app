@@ -1,0 +1,37 @@
+-- Index sur les clés étrangères scenarioId (PostgreSQL ne les crée pas automatiquement).
+-- Presque toutes les lectures et sauvegardes filtrent sur ce champ.
+CREATE INDEX IF NOT EXISTS "activite_scenarioId_idx" ON "activite"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_produit_scenarioId_idx" ON "autre_produit"("scenarioId");
+CREATE INDEX IF NOT EXISTS "activite_commission_scenarioId_idx" ON "activite_commission"("scenarioId");
+CREATE INDEX IF NOT EXISTS "production_immobilisee_scenarioId_idx" ON "production_immobilisee"("scenarioId");
+CREATE INDEX IF NOT EXISTS "subvention_exploitation_scenarioId_idx" ON "subvention_exploitation"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_charge_provision_scenarioId_idx" ON "autre_charge_provision"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_charge_datee_scenarioId_idx" ON "autre_charge_datee"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_charge_bilan_scenarioId_idx" ON "autre_charge_bilan"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_produit_reprise_scenarioId_idx" ON "autre_produit_reprise"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_produit_date_scenarioId_idx" ON "autre_produit_date"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_produit_constate_scenarioId_idx" ON "autre_produit_constate"("scenarioId");
+CREATE INDEX IF NOT EXISTS "charge_fixe_scenarioId_idx" ON "charge_fixe"("scenarioId");
+CREATE INDEX IF NOT EXISTS "charge_variable_scenarioId_idx" ON "charge_variable"("scenarioId");
+CREATE INDEX IF NOT EXISTS "autre_charge_scenarioId_idx" ON "autre_charge"("scenarioId");
+CREATE INDEX IF NOT EXISTS "charge_exploitation_scenarioId_idx" ON "charge_exploitation"("scenarioId");
+CREATE INDEX IF NOT EXISTS "impot_taxe_scenarioId_idx" ON "impot_taxe"("scenarioId");
+CREATE INDEX IF NOT EXISTS "divers_flux_date_scenarioId_idx" ON "divers_flux_date"("scenarioId");
+CREATE INDEX IF NOT EXISTS "divers_operation_capital_scenarioId_idx" ON "divers_operation_capital"("scenarioId");
+CREATE INDEX IF NOT EXISTS "divers_pret_scenarioId_idx" ON "divers_pret"("scenarioId");
+CREATE INDEX IF NOT EXISTS "apport_scenarioId_idx" ON "apport"("scenarioId");
+CREATE INDEX IF NOT EXISTS "subvention_scenarioId_idx" ON "subvention"("scenarioId");
+CREATE INDEX IF NOT EXISTS "emprunt_scenarioId_idx" ON "emprunt"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ajustement_fiscal_scenarioId_idx" ON "ajustement_fiscal"("scenarioId");
+CREATE INDEX IF NOT EXISTS "immobilisation_scenarioId_idx" ON "immobilisation"("scenarioId");
+CREATE INDEX IF NOT EXISTS "cession_immobilisation_scenarioId_idx" ON "cession_immobilisation"("scenarioId");
+CREATE INDEX IF NOT EXISTS "credit_bail_scenarioId_idx" ON "credit_bail"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ligne_cotisation_tns_scenarioId_idx" ON "ligne_cotisation_tns"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ligne_taxe_salaire_scenarioId_idx" ON "ligne_taxe_salaire"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ligne_charge_personnel_scenarioId_idx" ON "ligne_charge_personnel"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ligne_salarie_scenarioId_idx" ON "ligne_salarie"("scenarioId");
+CREATE INDEX IF NOT EXISTS "ligne_dirigeant_scenarioId_idx" ON "ligne_dirigeant"("scenarioId");
+CREATE INDEX IF NOT EXISTS "salarie_scenarioId_idx" ON "salarie"("scenarioId");
+CREATE INDEX IF NOT EXISTS "dirigeant_scenarioId_idx" ON "dirigeant"("scenarioId");
+CREATE INDEX IF NOT EXISTS "tableau_libre_scenarioId_idx" ON "tableau_libre"("scenarioId");
+CREATE INDEX IF NOT EXISTS "unite_d_oeuvre_scenarioId_idx" ON "unite_d_oeuvre"("scenarioId");

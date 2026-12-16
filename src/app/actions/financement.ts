@@ -13,7 +13,7 @@ import {
 } from "@/lib/schemas/financement";
 import { calculerEcheancier } from "@/lib/calcul/echeancier";
 import type { ActionResult } from "@/app/actions/types";
-import { isPrismaError } from "@/lib/utils/prisma-error";
+import { isPrismaError, toActionErrorMessage } from "@/lib/utils/prisma-error";
 import { validateRows } from "@/lib/utils/validate-rows";
 
 // ── Helpers internes ─────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ export async function upsertApport(
 
     let id = data.id;
     if (id) {
-      await prisma.apport.update({ where: { id }, data: payload });
+      await prisma.apport.update({ where: { id, scenarioId }, data: payload });
     } else {
       const created = await prisma.apport.create({ data: payload });
       id = created.id;
@@ -116,7 +116,7 @@ export async function upsertApport(
   } catch (err) {
     console.error("[upsertApport]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Apport introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -135,7 +135,7 @@ export async function deleteApport(id: string, dossierId: string): Promise<Actio
   } catch (err) {
     console.error("[deleteApport]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Apport introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -227,7 +227,7 @@ export async function upsertEmprunt(
     const id = await prisma.$transaction(async (tx) => {
       let empruntId = data.id;
       if (empruntId) {
-        await tx.emprunt.update({ where: { id: empruntId }, data: payload });
+        await tx.emprunt.update({ where: { id: empruntId, scenarioId }, data: payload });
       } else {
         const created = await tx.emprunt.create({ data: payload });
         empruntId = created.id;
@@ -247,7 +247,7 @@ export async function upsertEmprunt(
   } catch (err) {
     console.error("[upsertEmprunt]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Emprunt introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -266,7 +266,7 @@ export async function deleteEmprunt(id: string, dossierId: string): Promise<Acti
   } catch (err) {
     console.error("[deleteEmprunt]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Emprunt introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -306,7 +306,7 @@ export async function saveApports(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.apport.update({ where: { id: row.id }, data: payload });
+          await tx.apport.update({ where: { id: row.id, scenarioId }, data: payload });
           idMap[row.id] = row.id;
         } else {
           const created = await tx.apport.create({ data: payload });
@@ -319,7 +319,7 @@ export async function saveApports(
     return { success: true, message: "Apports sauvegardés.", idMap };
   } catch (err) {
     console.error("[saveApports]", err);
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -369,7 +369,7 @@ export async function saveEmprunts(
 
         let empruntId: string;
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.emprunt.update({ where: { id: row.id }, data: payload });
+          await tx.emprunt.update({ where: { id: row.id, scenarioId }, data: payload });
           empruntId = row.id;
           idMap[row.id] = row.id;
         } else {
@@ -390,6 +390,6 @@ export async function saveEmprunts(
     return { success: true, message: "Emprunts sauvegardés.", idMap };
   } catch (err) {
     console.error("[saveEmprunts]", err);
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }

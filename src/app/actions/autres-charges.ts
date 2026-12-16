@@ -83,7 +83,7 @@ export async function saveProvisions(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreChargeProvision.update({ where: { id: row.id }, data });
+          await tx.autreChargeProvision.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreChargeProvision.create({ data });
         }
@@ -182,7 +182,7 @@ export async function saveChargesDatees(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreChargeDatee.update({ where: { id: row.id }, data });
+          await tx.autreChargeDatee.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreChargeDatee.create({ data });
         }
@@ -278,7 +278,7 @@ export async function saveChargesBilan(
           scenarioId,
         };
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.autreChargeBilan.update({ where: { id: row.id }, data });
+          await tx.autreChargeBilan.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.autreChargeBilan.create({ data });
         }

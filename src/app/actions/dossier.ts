@@ -1,4 +1,4 @@
-﻿"use server";
+"use server";
 
 import { prisma } from "@/lib/prisma";
 import {
@@ -8,7 +8,7 @@ import {
   type UpdateDossierValues,
 } from "@/lib/schemas/dossier";
 import { recalculerTousLesPlans } from "@/app/actions/investissement";
-import { isPrismaError } from "@/lib/utils/prisma-error";
+import { isPrismaError, toActionErrorMessage } from "@/lib/utils/prisma-error";
 import {
   buildDefaultExercices,
   parseDateInput,
@@ -156,7 +156,7 @@ export async function createDossier(
 
       const scenario = await tx.scenario.create({
         data: {
-          nom: "ScÃ©nario rÃ©aliste",
+          nom: "Scénario réaliste",
           isDefault: true,
           dossierId: createdDossier.id,
         },
@@ -198,7 +198,7 @@ export async function createDossier(
 
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Erreur inattendue.",
+      error: toActionErrorMessage(err, "Erreur inattendue."),
     };
   }
 }
@@ -268,7 +268,7 @@ export async function updateDossier(
   } catch (err) {
     console.error("[updateDossier]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Dossier introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -752,7 +752,7 @@ export async function duplicateDossier(
     console.error("[duplicateDossier]", err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Erreur inattendue.",
+      error: toActionErrorMessage(err, "Erreur inattendue."),
     };
   }
 }
@@ -793,7 +793,7 @@ export async function deleteDossier(
     }
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Erreur inattendue.",
+      error: toActionErrorMessage(err, "Erreur inattendue."),
     };
   }
 }

@@ -7,7 +7,7 @@ import {
   type EntrepriseFormValues,
 } from "@/lib/schemas/entreprise";
 import type { ActionResult } from "@/app/actions/types";
-import { isPrismaError } from "@/lib/utils/prisma-error";
+import { isPrismaError, toActionErrorMessage } from "@/lib/utils/prisma-error";
 import { recalculerTousLesPlansPourProjection } from "@/app/actions/investissement";
 import {
   buildDefaultExercicesForm,
@@ -162,9 +162,7 @@ export async function upsertEntrepriseParams(
     return {
       success: false,
       error:
-        err instanceof Error
-          ? err.message
-          : "Une erreur inattendue est survenue.",
+        toActionErrorMessage(err, "Une erreur inattendue est survenue."),
     };
   }
 }

@@ -91,7 +91,7 @@ export async function saveReintegrations(
         };
         if (row.id && !row.id.startsWith("__new__")) {
           await tx.ajustementFiscal.upsert({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             create: data,
             update: data,
           });
@@ -188,7 +188,7 @@ export async function saveDeductions(
         };
         if (row.id && !row.id.startsWith("__new__")) {
           await tx.ajustementFiscal.upsert({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             create: data,
             update: data,
           });

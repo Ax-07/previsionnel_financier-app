@@ -6,7 +6,7 @@ import {
   type PorteurFormValues,
 } from "@/lib/schemas/porteur";
 import type { ActionResult } from "@/app/actions/types";
-import { isPrismaError } from "@/lib/utils/prisma-error";
+import { isPrismaError, toActionErrorMessage } from "@/lib/utils/prisma-error";
 
 /**
  * Met à jour la section Description d'un dossier.
@@ -64,9 +64,7 @@ export async function upsertPorteur(
     return {
       success: false,
       error:
-        err instanceof Error
-          ? err.message
-          : "Une erreur est survenue lors de l'enregistrement.",
+        toActionErrorMessage(err, "Une erreur est survenue lors de l'enregistrement."),
     };
   }
 }

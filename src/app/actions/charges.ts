@@ -100,7 +100,7 @@ export async function saveFournitures(
 
         if (row.id && !row.id.startsWith("__new__")) {
           await tx.chargeExploitation.upsert({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             create: data,
             update: data,
           });
@@ -207,7 +207,7 @@ export async function saveServices(
 
         if (row.id && !row.id.startsWith("__new__")) {
           await tx.chargeExploitation.upsert({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             create: data,
             update: data,
           });
@@ -313,7 +313,7 @@ export async function saveImpots(
 
         if (row.id && !row.id.startsWith("__new__")) {
           await tx.impotTaxe.upsert({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             create: data,
             update: data,
           });

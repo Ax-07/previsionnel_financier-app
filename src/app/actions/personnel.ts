@@ -108,7 +108,7 @@ export async function saveLignesSalaries(
           };
           const isExisting = r.id && !r.id.startsWith("__new__");
           if (isExisting) {
-            return tx.ligneSalarie.update({ where: { id: r.id }, data, select: { id: true } });
+            return tx.ligneSalarie.update({ where: { id: r.id, scenarioId }, data, select: { id: true } });
           }
           return tx.ligneSalarie.create({ data, select: { id: true } });
         }),
@@ -206,7 +206,7 @@ export async function saveLignesDirigeants(
           };
           const isExisting = r.id && !r.id.startsWith("__new__");
           if (isExisting) {
-            return tx.ligneDirigeant.update({ where: { id: r.id }, data, select: { id: true } });
+            return tx.ligneDirigeant.update({ where: { id: r.id, scenarioId }, data, select: { id: true } });
           }
           return tx.ligneDirigeant.create({ data, select: { id: true } });
         }),
@@ -362,7 +362,7 @@ export async function saveLignesCotisationsTNS(
         finalRows.map((r, i) => {
           const data = { libelle: r.libelle, actif: r.actif ?? true, hypothese: r.hypothese, calcAuto: r.calcAuto, montantN: r.montantN, montantN1: r.montantN1, montantN2: r.montantN2, groupe: r.groupe ?? null, ordre: i, scenarioId };
           const isExisting = r.id && !r.id.startsWith("__new__");
-          if (isExisting) return tx.ligneCotisationTNS.update({ where: { id: r.id }, data, select: { id: true } });
+          if (isExisting) return tx.ligneCotisationTNS.update({ where: { id: r.id, scenarioId }, data, select: { id: true } });
           return tx.ligneCotisationTNS.create({ data, select: { id: true } });
         }),
       );
@@ -432,7 +432,7 @@ export async function saveLignesTaxesSalaires(
         rows.map((r, i) => {
           const data = { libelle: r.libelle, actif: r.actif ?? true, hypothese: r.hypothese, calcAuto: r.calcAuto, taux: r.taux, dateN: r.dateN || null, montantN: r.montantN, dateN1: r.dateN1 || null, montantN1: r.montantN1, dateN2: r.dateN2 || null, montantN2: r.montantN2, groupe: r.groupe ?? null, ordre: i, scenarioId };
           const isExisting = r.id && !r.id.startsWith("__new__");
-          if (isExisting) return tx.ligneTaxeSalaire.update({ where: { id: r.id }, data, select: { id: true } });
+          if (isExisting) return tx.ligneTaxeSalaire.update({ where: { id: r.id, scenarioId }, data, select: { id: true } });
           return tx.ligneTaxeSalaire.create({ data, select: { id: true } });
         }),
       );
@@ -508,7 +508,7 @@ export async function saveLignesChargesPersonnel(
         rows.map((r, i) => {
           const data = { libelle: r.libelle, actif: r.actif ?? true, hypothese: r.hypothese, type, calcAuto: r.calcAuto, dateN: r.dateN || null, montantN: r.montantN, dateN1: r.dateN1 || null, montantN1: r.montantN1, dateN2: r.dateN2 || null, montantN2: r.montantN2, groupe: r.groupe ?? null, ordre: i, scenarioId };
           const isExisting = r.id && !r.id.startsWith("__new__");
-          if (isExisting) return tx.ligneChargePersonnel.update({ where: { id: r.id }, data, select: { id: true } });
+          if (isExisting) return tx.ligneChargePersonnel.update({ where: { id: r.id, scenarioId }, data, select: { id: true } });
           return tx.ligneChargePersonnel.create({ data, select: { id: true } });
         }),
       );

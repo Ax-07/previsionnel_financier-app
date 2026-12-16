@@ -19,6 +19,7 @@ model TableauLibre {
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
   lignes     TableauLibreLigne[]
 
+  @@index([scenarioId])
   @@map("tableau_libre")
 }
 

@@ -88,7 +88,7 @@ export async function saveFluxDates(
           scenarioId,
         };
         if (row.id) {
-          await tx.diversFluxDate.update({ where: { id: row.id }, data });
+          await tx.diversFluxDate.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.diversFluxDate.create({ data });
         }
@@ -173,7 +173,7 @@ export async function saveOperationsCapital(
           scenarioId,
         };
         if (row.id) {
-          await tx.diversOperationCapital.update({ where: { id: row.id }, data });
+          await tx.diversOperationCapital.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.diversOperationCapital.create({ data });
         }
@@ -254,7 +254,7 @@ export async function savePrets(
           scenarioId,
         };
         if (row.id) {
-          await tx.diversPret.update({ where: { id: row.id }, data });
+          await tx.diversPret.update({ where: { id: row.id, scenarioId }, data });
         } else {
           await tx.diversPret.create({ data });
         }

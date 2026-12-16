@@ -16,7 +16,7 @@ import { calculerPlanAmortissement } from "@/lib/calcul/amortissement";
 import { calcCession } from "@/lib/calcul/cession";
 import { buildScenarioCalendar } from "@/lib/finance/pipeline/calendar";
 import type { ActionResult } from "@/app/actions/types";
-import { isPrismaError } from "@/lib/utils/prisma-error";
+import { ActionUserError, isPrismaError, toActionErrorMessage } from "@/lib/utils/prisma-error";
 import { validateRows } from "@/lib/utils/validate-rows";
 
 type TxClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -191,7 +191,7 @@ export async function saveImmobilisations(
 
         let immoId: string;
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.immobilisation.update({ where: { id: row.id }, data: payload });
+          await tx.immobilisation.update({ where: { id: row.id, scenarioId }, data: payload });
           immoId = row.id;
         } else {
           const created = await tx.immobilisation.create({ data: payload });
@@ -217,7 +217,7 @@ export async function saveImmobilisations(
   } catch (err) {
     console.error("[saveImmobilisations]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Immobilisation introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
@@ -287,7 +287,7 @@ export async function saveCessions(
         // Validation métier côté serveur
         const { resteAAmortir, plusValue, pvLT } = calcCession(row);
         if (resteAAmortir < 0 || row.prixVente < 0) {
-          throw new Error("Montants de cession invalides.");
+          throw new ActionUserError("Montants de cession invalides.");
         }
         if (pvLT) {
           console.info(`[saveCessions] PVLT détectée — ${row.libelle} : plus-value ${plusValue.toFixed(2)} €`);
@@ -309,7 +309,7 @@ export async function saveCessions(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.cessionImmobilisation.update({ where: { id: row.id }, data: payload });
+          await tx.cessionImmobilisation.update({ where: { id: row.id, scenarioId }, data: payload });
         } else {
           const created = await tx.cessionImmobilisation.create({ data: payload });
           if (row.id) idMap[row.id] = created.id;
@@ -322,7 +322,7 @@ export async function saveCessions(
   } catch (err) {
     console.error("[saveCessions]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Cession introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -412,7 +412,7 @@ export async function saveCreditBails(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.creditBail.update({ where: { id: row.id }, data: payload });
+          await tx.creditBail.update({ where: { id: row.id, scenarioId }, data: payload });
         } else {
           const created = await tx.creditBail.create({ data: payload });
           if (row.id) idMap[row.id] = created.id;
@@ -425,7 +425,7 @@ export async function saveCreditBails(
   } catch (err) {
     console.error("[saveCreditBails]", err);
     if (isPrismaError(err, "P2025")) return { success: false, error: "Crédit-bail introuvable." };
-    return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+    return { success: false, error: toActionErrorMessage(err, "Erreur inattendue.") };
   }
 }
 
