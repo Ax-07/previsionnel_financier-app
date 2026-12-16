@@ -1,6 +1,6 @@
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n, type YearAcc } from "@/lib/finance/utils";
-import { distribuerAmortParExercice } from "./amortissements";
+import { coutAcquisitionImmo, distribuerAmortParExercice, immosSansDecaissement } from "./amortissements";
 import { fluxLigneEcheancier } from "./emprunts";
 import type { FinCalcResult } from "./index";
 
@@ -32,7 +32,8 @@ export interface ImmoBilanResult {
  * relancer `distribuerAmortParExercice` sur chaque immobilisation.
  */
 export function calcImmosBilan(
-  data: Pick<ScenarioFinData, "immobilisations">,
+  data: Pick<ScenarioFinData, "immobilisations"> &
+    Partial<Pick<ScenarioFinData, "productionsImmobilisees" | "apports">>,
   anneeDebut: number,
   moisDebut: number,
   exBorne1: Date,
@@ -50,7 +51,7 @@ export function calcImmosBilan(
 
   for (const immo of actives) {
     const dAcq = new Date(String(immo.dateAcquisition));
-    const montant = n(immo.montantHT);
+    const montant = coutAcquisitionImmo(immo); // valeur brute : TVA non récupérable incluse
     const target =
       immo.nature === "INCORPOREL"
         ? immoBruteIncorp
@@ -72,6 +73,18 @@ export function calcImmosBilan(
     }
     // Convention : borne inclusive pour exBorne1 (immo acquise le 1er jour de Y1 → présente en Y1).
     // Borne exclusive pour exBorne2/3 : immo acquise sur exBorne2 appartient à Y2, pas Y1.
+  }
+
+  // Production immobilisée et apports en nature : actif corporel sans décaissement
+  // (contrepartie : produit dans la CAF, ou capital). Non amortis.
+  const sansDecaissement = immosSansDecaissement(
+    { productionsImmobilisees: data.productionsImmobilisees ?? [], apports: data.apports ?? [] },
+    new Date(anneeDebut, moisDebut, 1),
+  );
+  for (const x of sansDecaissement) {
+    if (x.date <= exBorne1) { immoBruteCorp.y1 += x.montant; immoAcquises.y1 += x.montant; }
+    if (x.date < exBorne2) { immoBruteCorp.y2 += x.montant; immoAcquises.y2 += x.montant; }
+    if (x.date < exBorne3) { immoBruteCorp.y3 += x.montant; immoAcquises.y3 += x.montant; }
   }
 
   const dotIncorp: YearAcc = { ...zero };

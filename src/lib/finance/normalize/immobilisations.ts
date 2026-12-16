@@ -13,6 +13,7 @@
  *  - Conserve `lignesAmortissement` pour DEGRESSIF
  */
 
+import { coutAcquisitionImmo } from "@/lib/finance/calculs/amortissements";
 import { n } from "@/lib/finance/utils";
 import type { ScenarioFinData } from "@/lib/finance/types/scenario";
 
@@ -95,7 +96,7 @@ export function normalizeImmobilisations(
         dateAcquisition: new Date(String(immo.dateAcquisition)),
         dureeAmortMois,
         modeAmort,
-        dotationMensuelle: montantHT / dureeAmortMois,
+        dotationMensuelle: coutAcquisitionImmo(immo) / dureeAmortMois, // TVA non récupérable incluse
         lignesAmortissement: Object.freeze(lignesAmortissement),
       }),
     );

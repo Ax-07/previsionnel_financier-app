@@ -27,6 +27,7 @@ export type FinKey = YearKey4;
 
 import type { AmountValue } from "@/lib/finance/aggregations/helpers/shared-helpers";
 import { fluxLigneEcheancier, type LigneEcheancierFlux } from "@/lib/finance/calculs/emprunts";
+import { coutAcquisitionImmo, immosSansDecaissement } from "@/lib/finance/calculs/amortissements";
 
 export type FinRowValue = AmountValue;
 
@@ -163,8 +164,10 @@ export interface ImmoResult {
 }
 
 export function buildImmoData(
-  immobilisations: { id: string; libelle?: string | null; nature: string; montantHT: unknown; dateAcquisition: Date | string; actif?: boolean | null }[],
+  immobilisations: { id: string; libelle?: string | null; nature: string; montantHT: unknown; tauxTVA?: unknown; typeTva?: string | null; dateAcquisition: Date | string; actif?: boolean | null }[],
   toKey: (date: Date | string) => FinKey | null,
+  /** Production immobilisée et apports en nature (emplois sans décaissement). */
+  sansDecaissement: { id: string; libelle: string; montant: number; date: Date }[] = [],
 ): ImmoResult {
   const immoIncorporelles: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
   const immoCorporelles: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
@@ -177,7 +180,7 @@ export function buildImmoData(
     if (immo.actif === false) continue;
     const k = toKey(immo.dateAcquisition);
     if (!k) continue;
-    const montant = n(immo.montantHT);
+    const montant = coutAcquisitionImmo(immo);
     const itemVals: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
     itemVals[k] = montant;
     const itemRow = mkFinRow(
@@ -198,6 +201,15 @@ if (immo.nature === "INCORPOREL") {
   immoCorporelles[k] += montant;
   corporelItems.push(itemRow);
 }
+  }
+
+  for (const x of sansDecaissement) {
+    const k = toKey(x.date);
+    if (!k) continue;
+    const itemVals: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
+    itemVals[k] = x.montant;
+    immoCorporelles[k] += x.montant;
+    corporelItems.push(mkFinRow(`immo_item_${x.id}`, x.libelle, "", "normal", itemVals, true));
   }
 
   const totalImmo: Record<FinKey, number> = {
@@ -290,7 +302,11 @@ export function buildFinancementBase(
     immoIncorporellesChildren,
     immoCorporellesChildren,
     immoFinancieresChildren,
-  } = buildImmoData(immobilisations, toKey);
+  } = buildImmoData(
+    immobilisations,
+    toKey,
+    immosSansDecaissement(data, fc.calendar.dateDebut),
+  );
   const subventionsInvest = buildSubventionsInvestData(subventions, toKey);
   const caf: Record<FinKey, number> = { y0: 0, y1: fc.caf.y1, y2: fc.caf.y2, y3: fc.caf.y3 };
   const totalRessources: Record<FinKey, number> = {

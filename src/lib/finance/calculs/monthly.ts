@@ -21,6 +21,7 @@ import type { YearKey } from "@/lib/finance/utils";
 import { buildScenarioCalendar } from "@/lib/finance/pipeline/calendar";
 import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { commissionHT } from "@/lib/finance/calculs/ca";
+import { coutAcquisitionImmo, facteurCoutImmo } from "@/lib/finance/calculs/amortissements";
 import { seriesAutresFlux, type AutreFluxRow } from "@/lib/finance/calculs/autres-flux";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -710,14 +711,37 @@ export function buildMonthlyCalc(
     chargesPersonnelAcc,
   } = buildMonthlyPersonnel();
 
+  // ── Production immobilisée (production de l'exercice → entre dans la VA) ──
+  function buildMonthlyProdImmo(): MonthlyAcc {
+    const prodImmoAcc = emptyAcc();
+    for (const p of data.productionsImmobilisees) {
+      if (p.actif === false) continue;
+      const m = n(p.montant);
+      if (m === 0) continue;
+      if (p.date) {
+        const dateStr = typeof p.date === "object" ? (p.date as Date).toISOString() : String(p.date);
+        const r = ykAndMonthIdx(dateStr);
+        if (r) {
+          prodImmoAcc[r.yk][r.idx]! += m;
+          continue;
+        }
+      }
+      addSeries(prodImmoAcc, "y1", uniform(m, nMoisCtx.y1));
+    }
+
+    return prodImmoAcc;
+  }
+  const prodImmoAcc = buildMonthlyProdImmo();
+
   // ── SIG ───────────────────────────────────────────────────────────────────
 
   function buildMonthlySig() {
     const subventionsAcc = simpleUniform(data.subventionsExploitation);
     const valeurAjouteeAcc: MonthlyAcc = {
-      y1: margeGlobaleAcc.y1.map((v, i) => v - (chargesExternesAcc.y1[i] ?? 0)),
-      y2: margeGlobaleAcc.y2.map((v, i) => v - (chargesExternesAcc.y2[i] ?? 0)),
-      y3: margeGlobaleAcc.y3.map((v, i) => v - (chargesExternesAcc.y3[i] ?? 0)),
+      // VA = marge + production immobilisée − consommations en provenance des tiers (PCG)
+      y1: margeGlobaleAcc.y1.map((v, i) => v + (prodImmoAcc.y1[i] ?? 0) - (chargesExternesAcc.y1[i] ?? 0)),
+      y2: margeGlobaleAcc.y2.map((v, i) => v + (prodImmoAcc.y2[i] ?? 0) - (chargesExternesAcc.y2[i] ?? 0)),
+      y3: margeGlobaleAcc.y3.map((v, i) => v + (prodImmoAcc.y3[i] ?? 0) - (chargesExternesAcc.y3[i] ?? 0)),
     };
     const ebeAcc = { y1: zeroSeries(nMoisCtx.y1), y2: zeroSeries(nMoisCtx.y2), y3: zeroSeries(nMoisCtx.y3) };
     for (const yk of ["y1", "y2", "y3"] as YearKey[]) {
@@ -748,7 +772,8 @@ export function buildMonthlyCalc(
     // Mode AUCUN → pas d'amortissement quelles que soient durée et montant
     if (immo.modeAmortissement === "AUCUN") continue;
     const dur    = n(immo.dureeAmortissement);
-    const montant = n(immo.montantHT);
+    const montant = coutAcquisitionImmo(immo); // TVA non récupérable incluse
+    const facteurCout = facteurCoutImmo(immo);
     // dureeAmortissement = 0 → non amortissable (ex : dépôt de garantie)
     if (dur <= 0 || montant <= 0) continue;
 
@@ -788,7 +813,7 @@ export function buildMonthlyCalc(
       // calculerAmortissementDegressif). On les distribue uniformément sur
       // les mois actifs de chaque année civile.
       for (const ligne of immo.lignesAmortissement) {
-        const D = n(ligne.dotationAnnuelle);
+        const D = n(ligne.dotationAnnuelle) * facteurCout;
         if (D === 0) continue;
 
         let moisCivilDebut: number;
@@ -833,22 +858,6 @@ export function buildMonthlyCalc(
     // Commissions HT : déjà intégrées au CA (donc à la VA et à l'EBE) — exposées pour l'affichage.
     const commissionsTotalAcc = commissionsAcc;
 
-    const prodImmoAcc = emptyAcc();
-    for (const p of data.productionsImmobilisees) {
-      if (p.actif === false) continue;
-      const m = n(p.montant);
-      if (m === 0) continue;
-      if (p.date) {
-        const dateStr = typeof p.date === "object" ? (p.date as Date).toISOString() : String(p.date);
-        const r = ykAndMonthIdx(dateStr);
-        if (r) {
-          prodImmoAcc[r.yk][r.idx]! += m;
-          continue;
-        }
-      }
-      addSeries(prodImmoAcc, "y1", uniform(m, nMoisCtx.y1));
-    }
-
     const transfertsAcc = autresFluxHT(data.transfertsProduits);
     const autresProdGestionAcc = autresFluxHT(data.gestionCouranteProduits);
     const autresChargesGestionAcc = autresFluxHT(data.chargesGestionCourante);
@@ -863,7 +872,6 @@ export function buildMonthlyCalc(
           (dotationsAmortAcc[yk][i] ?? 0) -
           (dotationsProvisionsAcc[yk][i] ?? 0) +
           (reprisesAcc[yk][i] ?? 0) +
-          (prodImmoAcc[yk][i] ?? 0) +
           (transfertsAcc[yk][i] ?? 0) +
           (autresProdGestionAcc[yk][i] ?? 0) -
           (autresChargesGestionAcc[yk][i] ?? 0);
@@ -871,14 +879,14 @@ export function buildMonthlyCalc(
     }
     return {
       dotationsAmortAcc, dotationsParImmo, dotationsProvisionsAcc, reprisesAcc,
-      commissionsTotalAcc, prodImmoAcc, transfertsAcc,
+      commissionsTotalAcc, transfertsAcc,
       autresProdGestionAcc, autresChargesGestionAcc, resExplAcc,
     };
   }
 
   const {
     dotationsAmortAcc, dotationsParImmo, dotationsProvisionsAcc, reprisesAcc,
-    commissionsTotalAcc, prodImmoAcc, transfertsAcc,
+    commissionsTotalAcc, transfertsAcc,
     autresProdGestionAcc, autresChargesGestionAcc, resExplAcc,
   } = buildMonthlyAmortEtResultatExpl();
 

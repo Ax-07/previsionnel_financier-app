@@ -20,6 +20,7 @@ import {
 } from "@/lib/finance/calculs";
 import { computeSoldeMonthly } from "@/lib/finance/tresorerie-engine";
 import { buildBilanRows } from "@/lib/finance/aggregations/bilan";
+import { buildPlanFinancementRows } from "@/lib/finance/aggregations/plan-financement";
 import { calculerEcheancier, type ParamsEcheancier } from "@/lib/calcul/echeancier";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import {
@@ -94,6 +95,24 @@ function ligne(o: Record<string, unknown> = {}) {
     ...o,
   };
 }
+
+const SAISON_NOVEMBRE = (() => {
+  const m = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 45, 5];
+  return { N: m, N1: m, N2: m };
+})();
+
+function immo(o: Record<string, unknown> = {}) {
+  return {
+    id: "i", libelle: "Four", nature: "CORPOREL", actif: true, hypothese: "COMMUNE", montantHT: 12000,
+    dureeAmortissement: 3, dateAcquisition: new Date("2026-07-15"), modeAmortissement: "LINEAIRE",
+    tauxTVA: 20, typeTva: "RECUPERABLE", lignesAmortissement: [], ...o,
+  };
+}
+
+const APPORT_NATURE = {
+  id: "an", libelle: "Véhicule apporté", type: "APPORT_NATURE", montant: 10000,
+  dateApport: new Date("2026-01-01"), hypothese: "COMMUNE",
+};
 
 /** Solde de fin d'exercice du plan de trésorerie mensuel (flux directs). */
 function soldePlan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
@@ -247,6 +266,45 @@ describe("Autres produits et charges datés", () => {
   });
 });
 
+// ── 2 ter. Immobilisations, production immobilisée, apport en nature ─────────
+
+describe("Immobilisations et actifs sans décaissement", () => {
+  const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+  const montantBilan = (data: ScenarioFinData, key: string) => {
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    return buildBilanRows(data, fc).rows.find((r) => r.key === key)?.values.y1.amount ?? 0;
+  };
+
+  it("TVA non récupérable : amortissement calculé sur le coût TTC", () => {
+    const fc = buildFinCalc(scenario({ immobilisations: [immo({ typeTva: "NON_RECUPERABLE" })] }), DATE_DEMARRAGE);
+    // 14 400 € TTC sur 36 mois, 6 mois en Y1 (juillet → décembre)
+    expect(fc.dotationsAmort.y1).toBeCloseTo(2400, 2);
+  });
+
+  it("immobilisation exonérée : décaissement HT", () => {
+    const data = scenario({ immobilisations: [immo({ typeTva: "EXONEREE" })] });
+    const { dec } = soldePlan(data);
+    expect(dec.decImmoTTC.y1.reduce((a, b) => a + b, 0)).toBeCloseTo(12000, 2);
+  });
+
+  it("production immobilisée : dans la valeur ajoutée, pas après l'EBE", () => {
+    const fc = buildFinCalc(
+      scenario({ productionsImmobilisees: [{ id: "p", libelle: "x", hypothese: "COMMUNE", actif: true, montant: 8000, date: "2026-06-01" }] }),
+      DATE_DEMARRAGE,
+    );
+    expect(fc.valeurAjoutee.y1 - base.valeurAjoutee.y1).toBeCloseTo(8000, 2);
+    expect(fc.resExpl.y1 - base.resExpl.y1).toBeCloseTo(8000, 2);
+  });
+
+  it("apport en nature : aucun encaissement, immobilisation à l'actif", () => {
+    const data = scenario({ apports: [APPORT_NATURE] });
+    const plan = soldePlan(data).solde;
+    const planBase = soldePlan(SCENARIO_CREATION).solde;
+    expect(plan.y1).toBeCloseTo(planBase.y1, 0);
+    expect(montantBilan(data, "total_actif") - montantBilan(SCENARIO_CREATION, "total_actif")).toBeCloseTo(10000, 0);
+  });
+});
+
 // ── 3. Plan de trésorerie = bilan ────────────────────────────────────────────
 
 const PARAMS = SCENARIO_CREATION.scenario.parametres as Record<string, unknown>;
@@ -292,6 +350,24 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
     chargesGestionCourante: [ligne({ tauxTVA: 20, typeTVA: "NON_RECUPERABLE" })],
   }),
   "activité désactivée": scenario({ activites: [ACTIVITE_CREATION, { ...ACTIVITE_CREATION, id: "off", actif: false }] }),
+  // I4 — créances et dettes avec saisonnalité et délai > 30 jours
+  "pic de ventes en novembre, clients à 45 jours": scenario({
+    activites: [{ ...ACTIVITE_CREATION, reglementClients: 45, saisonnaliteCA: SAISON_NOVEMBRE }],
+  }),
+  "achats saisonniers, fournisseurs à 75 jours": scenario({
+    activites: [{ ...ACTIVITE_CREATION, reglementFournisseurs: 75, saisonnaliteAchats: SAISON_NOVEMBRE }],
+  }),
+  "charge trimestrielle réglée à 60 jours": scenario({
+    services: [ligne({ montantN: 12000, montantN1: 12000, montantN2: 12000, frequence: "TRIMESTRIELLE", moisPaiement: 2, tauxTVA: 20, delaiReglement: 60, detailCalc: null })],
+  }),
+  // I5 — TVA des immobilisations
+  "immobilisation à TVA non récupérable": scenario({ immobilisations: [immo({ typeTva: "NON_RECUPERABLE" })] }),
+  "immobilisation exonérée de TVA": scenario({ immobilisations: [immo({ typeTva: "EXONEREE" })] }),
+  // I6 / I7 — actifs sans décaissement
+  "production immobilisée": scenario({
+    productionsImmobilisees: [{ id: "p", libelle: "Agencement réalisé en interne", hypothese: "COMMUNE", actif: true, montant: 8000, date: "2026-06-01" }],
+  }),
+  "apport en nature": scenario({ apports: [APPORT_NATURE] }),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],
@@ -304,9 +380,14 @@ describe("Cohérence plan de trésorerie = bilan", () => {
     it(nom, () => {
       const plan = soldePlan(data).solde;
       const { treso, equilibre } = tresoBilan(data);
+      const fc = buildFinCalc(data, DATE_DEMARRAGE);
+      const pf = buildPlanFinancementRows(data, fc).rows;
       for (const k of YK) {
         expect(equilibre[k]).toBe(true);
         expect(plan[k]).toBeCloseTo(treso[k], 0);
+        // le plan de financement aboutit à la même trésorerie
+        const soldePf = pf.find((r) => r.key === "solde_tresorerie")?.values[k].amount ?? 0;
+        expect(soldePf).toBeCloseTo(treso[k], 0);
       }
     });
   }
@@ -319,9 +400,4 @@ describe("Cohérence plan de trésorerie = bilan", () => {
     for (const k of YK) expect(plan[k]).toBeCloseTo(treso[k], 0);
   });
 
-  // Écarts connus (rapport de vérification) — à passer en `it` une fois corrigés
-  it.todo("créances et dettes avec saisonnalité et délai > 30 jours (I4)");
-  it.todo("immobilisation à TVA non récupérable ou exonérée (I5)");
-  it.todo("production immobilisée sans effet trésorerie (I6)");
-  it.todo("apport en nature sans effet trésorerie (I7)");
 });

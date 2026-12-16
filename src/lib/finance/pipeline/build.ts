@@ -14,7 +14,6 @@ import type { YearAcc } from "@/lib/finance/types/series";
 import type { HypotheseType } from "@/lib/schemas/hypothese";
 import { HYPOTHESE_ACTIVE_DEFAULT } from "@/lib/schemas/hypothese";
 import { buildScenarioCalendar } from "./calendar";
-import { n } from "@/lib/finance/utils";
 
 import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { calcResExcep } from "@/lib/finance/calculs/resultats";

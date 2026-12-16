@@ -92,6 +92,10 @@ export function buildSigTree(
     // ── SECTION 3 : Valeur ajoutée ─────────────────────────────────────────
     node("sec_va", "VALEUR AJOUTÉE", fc.valeurAjoutee, "section"),
 
+    ...(nonZero(fc.prodImmo)
+      ? [node("prod_immo", "Production immobilisée", fc.prodImmo, "normal", undefined, true)]
+      : []),
+
     ...(nonZero(fc.fournitures)
       ? [node("fournitures", "Fournitures consommables", fc.fournitures, "normal",
           childNodes(fournituresRows, "fournitures"), true)]
