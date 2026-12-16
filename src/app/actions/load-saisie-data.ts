@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/investissement";
 import {
   fetchApports,
+  fetchSubventions,
   fetchEmprunts,
 } from "@/app/actions/financement";
 import {
@@ -80,6 +81,7 @@ export async function loadSaisieData(dossierId: string) {
       creditsBaux: [],
       apports: [],
       emprunts: [],
+      subventions: [],
       activites: [],
       activitesCommissions: [],
       productionsImmobilisees: [],
@@ -130,6 +132,7 @@ export async function loadSaisieData(dossierId: string) {
     creditsBaux,
     apports,
     emprunts,
+    subventions,
     activites,
     activitesCommissions,
     productionsImmobilisees,
@@ -177,6 +180,7 @@ export async function loadSaisieData(dossierId: string) {
     fetchCreditsBaux(dossierId),
     fetchApports(dossierId),
     fetchEmprunts(dossierId),
+    fetchSubventions(dossierId),
     fetchActivites(dossierId),
     fetchActivitesCommission(dossierId),
     fetchProductionsImmobilisees(dossierId),
@@ -226,6 +230,7 @@ export async function loadSaisieData(dossierId: string) {
     creditsBaux,
     apports,
     emprunts,
+    subventions,
     activites,
     activitesCommissions,
     productionsImmobilisees,

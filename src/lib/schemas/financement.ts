@@ -54,6 +54,32 @@ export const apportSchema = z.object({
 
 export type ApportRow = z.infer<typeof apportSchema>;
 
+// ── Schéma Subvention / aide / prêt d'honneur ────────────────────────────────
+
+export const TYPES_SUBVENTION = [
+  { value: "SUBVENTION_INVESTISSEMENT", label: "Subvention d'investissement" },
+  { value: "AIDE_DEMARRAGE",            label: "Aide à la création / au démarrage" },
+  { value: "SUBVENTION_EXPLOITATION",   label: "Subvention d'exploitation" },
+  { value: "PRET_HONNEUR",              label: "Prêt d'honneur (dirigeant)" },
+  { value: "AUTRE",                     label: "Autre aide" },
+] as const;
+
+export const subventionSchema = z.object({
+  id:      z.string().optional(),
+  libelle: z.string().min(1, "Requis").max(255),
+  type:    z.enum(["SUBVENTION_INVESTISSEMENT", "AIDE_DEMARRAGE", "SUBVENTION_EXPLOITATION", "PRET_HONNEUR", "AUTRE"]),
+  montant: z.number().min(0, "≥ 0"),
+  hypothese: hypotheseTypeSchema.default("COMMUNE"),
+  dateObtention:    z.string().optional().nullable(), // YYYY-MM-DD
+  dateEncaissement: z.string().optional().nullable(), // YYYY-MM-DD
+  immobilisationId: z.string().optional().nullable(),
+  actif:  z.boolean().optional(),
+}).refine((s) => !!(s.dateObtention || s.dateEncaissement), {
+  message: "Indiquez une date d'obtention ou d'encaissement",
+});
+
+export type SubventionRow = z.infer<typeof subventionSchema>;
+
 // ── Schéma Emprunt ───────────────────────────────────────────────────────────
 
 export const empruntSchema = z.object({

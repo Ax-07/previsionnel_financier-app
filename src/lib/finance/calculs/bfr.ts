@@ -1,3 +1,4 @@
+import { subventionsAuBilan } from "@/lib/finance/calculs/subventions";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 import { n } from "@/lib/finance/utils";
@@ -91,6 +92,8 @@ export interface BfrCalcResult {
   // ── Ressources ───────────────────────────────────────────────────────────
   dettesFournisseurs: YearAcc4;
   dettesChargesExternes: YearAcc4;
+  /** Subventions et aides obtenues non encore encaissées (actif). */
+  subventionsARecevoir: YearAcc4;
   dettesImpots: YearAcc4;
   dettesPersonnel: YearAcc4;
   tvaAPayer: YearAcc4;
@@ -537,13 +540,20 @@ export function calcBfr(
   const chargesConstateesAvance: YearAcc4 = { y0: 0, ...regul.cca };
   const chargesAPayer: YearAcc4 = { y0: 0, ...regul.cap };
   const produitsConstatesAvance: YearAcc4 = { y0: 0, ...regul.pca };
+  // Subventions et aides obtenues, encaissées après la clôture
+  const subventionsARecevoir: YearAcc4 = {
+    y0: 0,
+    ...subventionsAuBilan(data.subventions ?? [], { y1: 0, y2: 0, y3: 0 }, {
+      y1: fc.exBorne1, y2: fc.exBorne2, y3: fc.exBorne3,
+    }).aRecevoir,
+  };
 
   // ── Totaux BFR ───────────────────────────────────────────────────────────
   const totalBesoins: YearAcc4 = {
     y0: stocksMatieres.y0 + creditTVA.y0,
-    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1,
-    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2,
-    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3,
+    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1 + subventionsARecevoir.y1,
+    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2 + subventionsARecevoir.y2,
+    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3 + subventionsARecevoir.y3,
   };
 
   const totalRessources: YearAcc4 = {
@@ -604,6 +614,7 @@ export function calcBfr(
     stocksMatieres,
     creditTVA,
     chargesConstateesAvance,
+    subventionsARecevoir,
     chargesAPayer,
     produitsConstatesAvance,
     creancesClients,

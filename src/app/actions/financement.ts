@@ -6,7 +6,9 @@ import { getOrCreateDefaultScenario } from "@/lib/db/scenario";
 import {
   apportSchema,
   empruntSchema,
+  subventionSchema,
   type ApportRow,
+  type SubventionRow,
   type EmpruntRow,
   type LigneEcheancier,
   type EmpruntWithEcheancier,
@@ -391,5 +393,96 @@ export async function saveEmprunts(
   } catch (err) {
     console.error("[saveEmprunts]", err);
     return { success: false, error: err instanceof Error ? err.message : "Erreur inattendue." };
+  }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SUBVENTIONS, AIDES ET PRÊTS D'HONNEUR
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/** Erreur dont le message peut être montré à l'utilisateur. */
+class SubventionIntrouvable extends Error {}
+
+const toIsoDay = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+export async function fetchSubventions(dossierId: string): Promise<SubventionRow[]> {
+  try {
+    const scenario = await prisma.scenario.findFirst({
+      where: { dossierId, isDefault: true },
+      select: { id: true },
+    });
+    if (!scenario) return [];
+    const items = await prisma.subvention.findMany({
+      where: { scenarioId: scenario.id },
+      orderBy: { createdAt: "asc" },
+    });
+    return items.map((item) => ({
+      id:               item.id,
+      libelle:          item.libelle,
+      type:             item.type as SubventionRow["type"],
+      montant:          Number(item.montant),
+      hypothese:        item.hypothese,
+      dateObtention:    toIsoDay(item.dateObtention),
+      dateEncaissement: toIsoDay(item.dateEncaissement),
+      immobilisationId: item.immobilisationId,
+      actif:            item.actif,
+    }));
+  } catch (err) {
+    console.error("[fetchSubventions]", err);
+    return [];
+  }
+}
+
+export async function saveSubventions(
+  dossierId: string,
+  dirtyRows: SubventionRow[],
+  deletedIds: string[],
+): Promise<ActionResult & { idMap?: Record<string, string> }> {
+  const err = validateRows(dirtyRows, subventionSchema);
+  if (err) return { success: false, error: err };
+
+  try {
+    const scenarioId = await getOrCreateDefaultScenario(dossierId);
+    // L'immobilisation liée doit appartenir au même scénario (IDOR)
+    const immoIds = new Set(
+      (await prisma.immobilisation.findMany({ where: { scenarioId }, select: { id: true } })).map((i) => i.id),
+    );
+    const idMap: Record<string, string> = {};
+
+    await prisma.$transaction(async (tx) => {
+      if (deletedIds.length > 0) {
+        await tx.subvention.deleteMany({ where: { id: { in: deletedIds }, scenarioId } });
+      }
+      for (const row of dirtyRows) {
+        const lie = row.type === "SUBVENTION_INVESTISSEMENT" && row.immobilisationId && immoIds.has(row.immobilisationId)
+          ? row.immobilisationId
+          : null;
+        const payload = {
+          libelle:          row.libelle,
+          type:             row.type,
+          montant:          row.montant,
+          hypothese:        row.hypothese,
+          dateObtention:    row.dateObtention ? new Date(row.dateObtention) : null,
+          dateEncaissement: row.dateEncaissement ? new Date(row.dateEncaissement) : null,
+          immobilisationId: lie,
+          actif:            row.actif ?? true,
+          scenarioId,
+        };
+        if (row.id && !row.id.startsWith("__new__")) {
+          const res = await tx.subvention.updateMany({ where: { id: row.id, scenarioId }, data: payload });
+          if (res.count === 0) throw new SubventionIntrouvable("Subvention introuvable.");
+          idMap[row.id] = row.id;
+        } else {
+          const created = await tx.subvention.create({ data: payload });
+          if (row.id) idMap[row.id] = created.id;
+        }
+      }
+    });
+
+    revalidatePath(`/previsionnel/dossier/${dossierId}`);
+    return { success: true, message: "Subventions et aides enregistrées.", idMap };
+  } catch (err) {
+    console.error("[saveSubventions]", err);
+    return { success: false, error: err instanceof SubventionIntrouvable ? err.message : "Erreur lors de l'enregistrement." };
   }
 }

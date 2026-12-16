@@ -32,7 +32,6 @@ export function buildBilanRows(
     comptesCoursants,
     reportANouveau,
     subventionsInvest,
-    autresAides,
     capitauxPropres,
     disponibilites,
     decouvert,
@@ -84,6 +83,7 @@ export function buildBilanRows(
     mkRow("stocks", "Stocks de matières", "normal", stocks, { hideIfZero: true }),
     mkRow("credit_tva", "Crédit de TVA", "normal", creditTVA, { hideIfZero: true }),
     mkRow("creances_clients", "Créances clients", "normal", creancesClients, { hideIfZero: true }),
+    mkRow("subventions_a_recevoir", "Subventions à recevoir", "normal", bfr.subventionsARecevoir, { hideIfZero: true }),
     mkRow("charges_constatees_avance", "Charges constatées d'avance", "normal", bfr.chargesConstateesAvance, { hideIfZero: true }),
     mkRow("disponibilites", "Disponibilités (trésorerie)", "normal", disponibilites),
     mkRow("actif_circulant", "Total actif circulant", "subtotal", actifCirculant),
@@ -99,7 +99,6 @@ export function buildBilanRows(
     mkRow("report_a_nouveau", "Réserves / Report à nouveau", "normal", reportANouveau, { hideIfZero: true }),
     mkRow("resultat_exercice", "Résultat de l'exercice", "normal", fc.resNet),
     mkRow("subventions_invest", "Subventions d'investissement", "normal", subventionsInvest, { hideIfZero: true }),
-    mkRow("autres_aides", "Autres aides reçues", "normal", autresAides, { hideIfZero: true }),
     mkRow("capitaux_propres", "Total capitaux propres", "subtotal", capitauxPropres),
 
     ...(provisionsCumul.y1 + provisionsCumul.y2 + provisionsCumul.y3 !== 0

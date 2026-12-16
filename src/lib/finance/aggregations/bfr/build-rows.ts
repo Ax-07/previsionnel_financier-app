@@ -26,6 +26,11 @@ export function buildBfrRows(
     chargesExtRows,
     stocksMatieres,
     creditTVA,
+    creancesClients,
+    subventionsARecevoir,
+    chargesConstateesAvance,
+    chargesAPayer,
+    produitsConstatesAvance,
     totalBesoins,
     dettesFournisseurs,
     dettesChargesExternes,
@@ -82,6 +87,9 @@ export function buildBfrRows(
     mkRow("stocks", "Stocks de matières", "", "normal", stocksMatieres,
       { hideIfZero: true, children: stocksChildren.length > 0 ? stocksChildren : undefined }),
     mkRow("credit_tva", "Crédit de TVA", "", "normal", creditTVA, { hideIfZero: true }),
+    mkRow("creances_clients", "Créances clients", "", "normal", creancesClients, { hideIfZero: true }),
+    mkRow("subventions_a_recevoir", "Subventions à recevoir", "", "normal", subventionsARecevoir, { hideIfZero: true }),
+    mkRow("charges_constatees_avance", "Charges constatées d'avance", "", "normal", chargesConstateesAvance, { hideIfZero: true }),
     mkRow("total_besoins", "Total des besoins", "=", "subtotal", totalBesoins),
 
     mkRow("section_ressources", "RESSOURCES D'EXPLOITATION", "", "section", zeroAcc4()),
@@ -107,6 +115,8 @@ export function buildBfrRows(
     ...(data.isIS
       ? [mkRow("dettes_is", "Impôt sur les sociétés (dette)", "", "normal", dettesIS, { hideIfZero: true })]
       : []),
+    mkRow("charges_a_payer", "Charges à payer", "", "normal", chargesAPayer, { hideIfZero: true }),
+    mkRow("produits_constates_avance", "Produits constatés d'avance", "", "normal", produitsConstatesAvance, { hideIfZero: true }),
     mkRow("total_ressources", "Total des ressources", "=", "subtotal", totalRessources),
 
     mkRow("variation_bfr", "Variation du BFR", "", "normal", variationBFR),

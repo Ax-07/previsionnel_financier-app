@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import { buildFinCalc } from "@/lib/finance/calculs";
 import { buildBilanRows } from "@/lib/finance/aggregations/bilan";
 import { buildRatiosRows } from "@/lib/finance/aggregations/ratios";
+import { buildBfrRows } from "@/lib/finance/aggregations/bfr";
 import {
   distribuerAmortParExercice,
   grilleExercices,
@@ -137,19 +138,38 @@ describe("M4 — report de déficit plafonné (CGI art. 209 I)", () => {
   });
 });
 
-// ── M5 — subventions d'investissement ────────────────────────────────────────
+// ── M5 — subventions et aides ────────────────────────────────────────────────
 
-describe("M5 — subventions d'investissement", () => {
+describe("M5 — subventions d'investissement et aides", () => {
   const subv = { id: "s", libelle: "Subvention", hypothese: "COMMUNE", type: "SUBVENTION_INVESTISSEMENT",
     montant: 6000, dateObtention: "2026-04-01", dateEncaissement: "2026-05-01", imposable: true };
   const machine = immo({ dateAcquisition: "2026-03-01" });
+  const vehicule = immo({ id: "v", libelle: "Véhicule", montantHT: 20000, dureeAmortissement: 5, dateAcquisition: "2026-01-01" });
 
-  it("quote-part virée au résultat au rythme des amortissements restant à pratiquer", () => {
+  it("quote-part au rythme des amortissements restant à pratiquer à l'obtention", () => {
     const { fc, v } = BILAN(scenario({ immobilisations: [machine], subventions: [subv] }));
-    // Reste à amortir au 1er mai : 12 000 − 2 × 333,33 ; dotations mai → déc. : 8 × 333,33
-    const qpY1 = 6000 * (8 * 12000 / 36) / (12000 - 2 * 12000 / 36);
+    // Reste à amortir au 1er avril : 12 000 − 333,33 ; dotations avril → déc. : 9 × 333,33
+    const qpY1 = 6000 * (9 * 12000 / 36) / (12000 - 12000 / 36);
     expect(fc.quotePartSubventions.y1).toBeCloseTo(qpY1, 2);
     expect(v("subventions_invest")?.y1.amount).toBeCloseTo(6000 - qpY1, 2);
+  });
+
+  it("subvention liée à un bien : suit l'amortissement de ce seul bien", () => {
+    const fc = buildFinCalc(scenario({
+      immobilisations: [machine, vehicule],
+      subventions: [{ ...subv, immobilisationId: "i" }],
+    }), DATE_DEMARRAGE);
+    expect(fc.quotePartSubventions.y1).toBeCloseTo(6000 * (9 * 12000 / 36) / (12000 - 12000 / 36), 2);
+  });
+
+  it("bien financé cédé : le solde de la subvention est viré au résultat", () => {
+    const cession = { id: "c", libelle: "Machine", nature: "CORPOREL", hypothese: "COMMUNE", actif: true,
+      dateCession: "2027-06-15", prixVente: 5000, tauxTVA: 20, prixAchat: 0, dejaAmortie: 0 };
+    const fc = buildFinCalc(scenario({
+      immobilisations: [machine], cessionsImmobilisations: [cession], subventions: [{ ...subv, immobilisationId: "i" }],
+    }), DATE_DEMARRAGE);
+    expect(fc.quotePartSubventions.y1 + fc.quotePartSubventions.y2).toBeCloseTo(6000, 2);
+    expect(fc.quotePartSubventions.y3).toBe(0);
   });
 
   it("la quote-part n'entre pas dans la CAF", () => {
@@ -159,10 +179,34 @@ describe("M5 — subventions d'investissement", () => {
     expect(avec.caf.y1 - sans.caf.y1).toBeCloseTo(-(avec.isParAnnee.y1 - sans.isParAnnee.y1), 2);
   });
 
-  it("bilan équilibré, aides au démarrage en capitaux propres", () => {
-    const { v } = BILAN(scenario({ subventions: [{ ...subv, type: "AIDE_DEMARRAGE" }] }));
-    expect(v("autres_aides")?.y1.amount).toBeCloseTo(6000, 2);
+  it("obtenue en décembre, encaissée en février : subvention à recevoir au bilan", () => {
+    const { v } = BILAN(scenario({
+      immobilisations: [machine], subventions: [{ ...subv, dateObtention: "2026-12-10", dateEncaissement: "2027-02-10" }],
+    }));
+    expect(v("subventions_a_recevoir")?.y1.amount).toBeCloseTo(6000, 2);
+    expect(v("subventions_a_recevoir")?.y2.amount ?? 0).toBe(0);
     expect(v("total_actif")?.y1.amount).toBeCloseTo(v("total_passif")?.y1.amount ?? 0, 2);
+  });
+
+  it("aide au démarrage : subvention d'exploitation dans l'EBE à son obtention", () => {
+    const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+    const fc = buildFinCalc(scenario({ subventions: [{ ...subv, type: "AIDE_DEMARRAGE" }] }), DATE_DEMARRAGE);
+    expect(fc.aidesSubventions.y1).toBeCloseTo(6000, 2);
+    expect(fc.ebe.y1 - base.ebe.y1).toBeCloseTo(6000, 2);
+    expect(fc.monthlyCalc.aidesSubventions.y1[3]).toBeCloseTo(6000, 2); // avril
+  });
+});
+
+// ── Franchise en base de TVA ─────────────────────────────────────────────────
+
+describe("Franchise en base de TVA", () => {
+  it("immobilisation inscrite, amortie et payée TTC", () => {
+    const franchise = scenario({
+      immobilisations: [immo({ dateAcquisition: "2026-01-01" })],
+      scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres, regimeTVA: "FRANCHISE" } },
+    });
+    const fc = buildFinCalc(franchise, DATE_DEMARRAGE);
+    expect(fc.dotationsAmort.y1).toBeCloseTo(14400 / 3, 2);
   });
 });
 
@@ -198,5 +242,26 @@ describe("M9 — stock initial constitué à l'ouverture", () => {
     // 180 000 € × 40 % d'achats consommés / 12 = 6 000 €/mois → 30 jours = 6 000 €
     expect(fc.monthlyCalc.stockFinal.y1[0]).toBeCloseTo(6000, 2);
     expect(fc.monthlyCalc.achatsEffectues.y1[0]).toBeCloseTo(12000, 2);
+  });
+});
+
+// ── Tableau du BFR : les lignes affichées se réconcilient avec les totaux ──────
+
+describe("Tableau du BFR", () => {
+  it("la somme des lignes de besoins et de ressources égale les totaux", () => {
+    const data = scenario({
+      activites: [{ ...SCENARIO_CREATION.activites[0], reglementClients: 45 }],
+      subventions: [{ id: "s", libelle: "Aide", hypothese: "COMMUNE", type: "AIDE_DEMARRAGE", montant: 3000,
+        dateObtention: "2026-12-01", dateEncaissement: "2027-02-01", imposable: true }],
+      chargesBilan: [{ id: "cb", libelle: "Assurance", hypothese: "COMMUNE", actif: true, type: "CHARGE_CONSTATEE_AVANCE",
+        nature: "CHARGES_EXTERNES", montantN: 1200, montantN1: 0, montantN2: 0 }],
+    });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    const rows = buildBfrRows(fc.filteredData, fc).rows;
+    const val = (k: string) => rows.find((r) => r.key === k)?.values.y1.amount ?? 0;
+    const besoins = ["stocks", "credit_tva", "creances_clients", "subventions_a_recevoir", "charges_constatees_avance"];
+    expect(besoins.reduce((a, k) => a + val(k), 0)).toBeCloseTo(val("total_besoins"), 2);
+    expect(val("subventions_a_recevoir")).toBeCloseTo(3000, 2);
+    expect(val("creances_clients")).toBeGreaterThan(0);
   });
 });
