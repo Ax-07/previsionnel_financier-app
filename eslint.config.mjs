@@ -27,6 +27,16 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Règles React Compiler arrivées avec eslint-config-next 16.5 : elles signalent
+  // des motifs déjà présents (setState dans un effet, ref lue pendant le rendu…).
+  // En avertissement le temps de corriger les composants concernés, puis à repasser en "error".
+  {
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/preserve-manual-memoization": "warn",
+    },
+  },
   // Server actions : les casts `as any` sont nécessaires pour les champs
   // JSON Prisma (JsonValue vs InputJsonValue) — autoriser dans ce dossier.
   {

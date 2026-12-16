@@ -131,7 +131,7 @@ export async function saveTableauxLibres(
       let tableau: { id: string };
       if (t.id) {
         tableau = await prisma.tableauLibre.update({
-          where: { id: t.id },
+          where: { id: t.id, scenarioId },
           data: {
             nom: t.nom,
             ordre: tIdx,
@@ -178,7 +178,7 @@ export async function saveTableauxLibres(
         let ligne: { id: string };
         if (l.id) {
           ligne = await prisma.tableauLibreLigne.update({
-            where: { id: l.id },
+            where: { id: l.id, tableauId: tableau.id },
             data: {
               actif: l.actif,
               libelle: l.libelle,

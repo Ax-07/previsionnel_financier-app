@@ -144,7 +144,7 @@ export async function saveActivites(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.activite.update({ where: { id: row.id }, data });
+          await tx.activite.update({ where: { id: row.id, scenarioId }, data });
         } else {
           const created = await tx.activite.create({ data: { ...data, scenarioId } });
           if (row.id) idMap[row.id] = created.id;
@@ -249,7 +249,7 @@ export async function saveActivitesCommission(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.activiteCommission.update({ where: { id: row.id }, data });
+          await tx.activiteCommission.update({ where: { id: row.id, scenarioId }, data });
         } else {
           const created = await tx.activiteCommission.create({ data: { ...data, scenarioId } });
           if (row.id) idMap[row.id] = created.id;
@@ -342,7 +342,7 @@ export async function saveProductionsImmobilisees(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.productionImmobilisee.update({ where: { id: row.id }, data });
+          await tx.productionImmobilisee.update({ where: { id: row.id, scenarioId }, data });
         } else {
           const created = await tx.productionImmobilisee.create({ data: { ...data, scenarioId } });
           if (row.id) idMap[row.id] = created.id;
@@ -440,7 +440,7 @@ export async function saveSubventionsExploitation(
         };
 
         if (row.id && !row.id.startsWith("__new__")) {
-          await tx.subventionExploitation.update({ where: { id: row.id }, data });
+          await tx.subventionExploitation.update({ where: { id: row.id, scenarioId }, data });
         } else {
           const created = await tx.subventionExploitation.create({ data: { ...data, scenarioId } });
           if (row.id) idMap[row.id] = created.id;

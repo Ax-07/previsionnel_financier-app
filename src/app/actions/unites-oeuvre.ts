@@ -119,7 +119,7 @@ export async function saveUnitesDOeuvre(
 
         if (row.id) {
           const updated = await tx.uniteDOeuvre.update({
-            where: { id: row.id },
+            where: { id: row.id, scenarioId },
             data,
           });
           results.push({ ...row, id: updated.id });

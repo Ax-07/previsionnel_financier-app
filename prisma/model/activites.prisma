@@ -35,6 +35,7 @@ model Activite {
   saisonnalites         SaisonnaliteActivite[]
   volumesAnnuels        VolumeActivite[]
 
+  @@index([scenarioId])
   @@map("activite")
 }
 
@@ -94,6 +95,7 @@ model AutreProduit {
   scenarioId  String
   scenario    Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("autre_produit")
 }
 
@@ -119,6 +121,7 @@ model ActiviteCommission {
   scenarioId            String
   scenario              Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("activite_commission")
 }
 
@@ -140,6 +143,7 @@ model ProductionImmobilisee {
   scenarioId    String
   scenario      Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("production_immobilisee")
 }
 
@@ -163,6 +167,7 @@ model SubventionExploitation {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("subvention_exploitation")
 }
 

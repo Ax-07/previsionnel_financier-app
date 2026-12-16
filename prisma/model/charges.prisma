@@ -18,6 +18,7 @@ model ChargeFixe {
   scenarioId          String
   scenario            Scenario          @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("charge_fixe")
 }
 
@@ -41,6 +42,7 @@ model ChargeVariable {
   scenarioId      String
   scenario        Scenario           @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("charge_variable")
 }
 
@@ -57,6 +59,7 @@ model AutreCharge {
   scenarioId  String
   scenario    Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("autre_charge")
 }
 
@@ -85,6 +88,7 @@ model ChargeExploitation {
   scenarioId     String
   scenario       Scenario                    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("charge_exploitation")
 }
 
@@ -110,6 +114,7 @@ model ImpotTaxe {
   cfeModeCalc      Boolean  @default(false)
   scenario         Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("impot_taxe")
 }
 

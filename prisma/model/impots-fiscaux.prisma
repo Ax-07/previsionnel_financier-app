@@ -18,6 +18,7 @@ model AjustementFiscal {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ajustement_fiscal")
 }
 

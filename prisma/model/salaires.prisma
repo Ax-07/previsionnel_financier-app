@@ -18,6 +18,7 @@ model LigneCotisationTNS {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ligne_cotisation_tns")
 }
 
@@ -45,6 +46,7 @@ model LigneTaxeSalaire {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ligne_taxe_salaire")
 }
 
@@ -73,6 +75,7 @@ model LigneChargePersonnel {
   scenarioId String
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ligne_charge_personnel")
 }
 
@@ -106,6 +109,7 @@ model LigneSalarie {
   scenarioId       String
   scenario         Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ligne_salarie")
 }
 
@@ -133,6 +137,7 @@ model LigneDirigeant {
   scenarioId            String
   scenario              Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("ligne_dirigeant")
 }
 
@@ -158,6 +163,7 @@ model Salarie {
   primes                        Prime[]
   scenario                      Scenario      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
 
+  @@index([scenarioId])
   @@map("salarie")
 }
 
@@ -196,6 +202,7 @@ model Dirigeant {
   scenario              Scenario        @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
   primes                Prime[]
 
+  @@index([scenarioId])
   @@map("dirigeant")
 }
 
