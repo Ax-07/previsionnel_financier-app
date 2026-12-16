@@ -42,6 +42,8 @@ export function calcImmosBilan(
   exBorne3: Date,
   dotationsParImmo?: FinCalcResult["dotationsParImmoAcc"],
   cessions: readonly CessionResolue[] = [],
+  /** Capital restant dû des prêts accordés (immobilisations financières). */
+  encoursPrets: YearAcc = { y0: 0, y1: 0, y2: 0, y3: 0 } as unknown as YearAcc,
 ): ImmoBilanResult {
   const actives = data.immobilisations.filter((i) => i.actif !== false);
   const zero: YearAcc = { y1: 0, y2: 0, y3: 0 };
@@ -173,6 +175,13 @@ export function calcImmosBilan(
         }
       }
     }
+  }
+
+  // Prêts accordés : immobilisation financière = capital restant dû ; le capital
+  // net prêté est une sortie de trésorerie (comme une acquisition).
+  for (const k of ["y1", "y2", "y3"] as const) {
+    immoBruteFin[k] += encoursPrets[k] ?? 0;
+    immoAcquises[k] += encoursPrets[k] ?? 0;
   }
 
   const immoNetteIncorp: YearAcc = {
@@ -425,22 +434,29 @@ export function calcCapitauxPropres(
   resultatNet: YearAcc,
   /** Valeur nette des actifs antérieurs au prévisionnel (cédés pendant la projection). */
   capitauxOuverture: YearAcc = { y1: 0, y2: 0, y3: 0 },
+  /** Incorporations de réserves cumulées : capital ↑, réserves ↓ (total inchangé). */
+  incorporations: YearAcc = { y1: 0, y2: 0, y3: 0 },
 ): CapitauxPropresResult {
   const reportANouveau: YearAcc = {
-    y1: 0,
-    y2: resultatNet.y1,
-    y3: resultatNet.y1 + resultatNet.y2,
+    y1: -incorporations.y1,
+    y2: resultatNet.y1 - incorporations.y2,
+    y3: resultatNet.y1 + resultatNet.y2 - incorporations.y3,
+  };
+  const capitalSocial: YearAcc = {
+    y1: apportsCapital.y1 + incorporations.y1,
+    y2: apportsCapital.y2 + incorporations.y2,
+    y3: apportsCapital.y3 + incorporations.y3,
   };
 
   const capitauxPropres: YearAcc = {
-    y1: apportsCapital.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1 + capitauxOuverture.y1,
-    y2: apportsCapital.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2 + capitauxOuverture.y2,
-    y3: apportsCapital.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3 + capitauxOuverture.y3,
+    y1: capitalSocial.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1 + capitauxOuverture.y1,
+    y2: capitalSocial.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2 + capitauxOuverture.y2,
+    y3: capitalSocial.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3 + capitauxOuverture.y3,
   };
 
   return {
     capitauxOuverture,
-    capitalSocial: apportsCapital,
+    capitalSocial,
     comptesCoursants: apportsCC,
     reportANouveau,
     capitauxPropres,

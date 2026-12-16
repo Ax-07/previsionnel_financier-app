@@ -12,6 +12,7 @@ import {
 } from "@/lib/finance/calculs/monthly";
 import { encoursFinExercice, planPaiementIS, salarieMonthlyBrut } from "@/lib/finance/tresorerie-engine";
 import { chargeExtTTCSeries } from "@/lib/finance/calculs/decaissements";
+import { regularisations } from "@/lib/finance/calculs/divers-bilan";
 import {
   simulerTresorerieUrssafSur3Ans,
   trouverBrutPourNet,
@@ -79,6 +80,12 @@ export interface BfrCalcResult {
   // ── Besoins ──────────────────────────────────────────────────────────────
   stocksMatieres: YearAcc4;
   creditTVA: YearAcc4;
+  /** Charges constatées d'avance (actif). */
+  chargesConstateesAvance: YearAcc4;
+  /** Charges à payer (passif). */
+  chargesAPayer: YearAcc4;
+  /** Produits constatés d'avance (passif). */
+  produitsConstatesAvance: YearAcc4;
   creancesClients: YearAcc4;
   totalBesoins: YearAcc4;
   // ── Ressources ───────────────────────────────────────────────────────────
@@ -522,12 +529,18 @@ export function calcBfr(
     creancesClients.y3 += encours.y3;
   }
 
+  // ── Régularisations (soldes de fin d'exercice) ─────────────────────────
+  const regul = regularisations(data.chargesBilan ?? [], data.produitsConstatesAvance ?? []);
+  const chargesConstateesAvance: YearAcc4 = { y0: 0, ...regul.cca };
+  const chargesAPayer: YearAcc4 = { y0: 0, ...regul.cap };
+  const produitsConstatesAvance: YearAcc4 = { y0: 0, ...regul.pca };
+
   // ── Totaux BFR ───────────────────────────────────────────────────────────
   const totalBesoins: YearAcc4 = {
     y0: stocksMatieres.y0 + creditTVA.y0,
-    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1,
-    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2,
-    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3,
+    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1,
+    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2,
+    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3,
   };
 
   const totalRessources: YearAcc4 = {
@@ -544,21 +557,27 @@ export function calcBfr(
       dettesImpots.y1 +
       dettesPersonnel.y1 +
       tvaAPayer.y1 +
-      (isIS ? dettesIS.y1 : 0),
+      (isIS ? dettesIS.y1 : 0) +
+      chargesAPayer.y1 +
+      produitsConstatesAvance.y1,
     y2:
       dettesFournisseurs.y2 +
       dettesChargesExternes.y2 +
       dettesImpots.y2 +
       dettesPersonnel.y2 +
       tvaAPayer.y2 +
-      (isIS ? dettesIS.y2 : 0),
+      (isIS ? dettesIS.y2 : 0) +
+      chargesAPayer.y2 +
+      produitsConstatesAvance.y2,
     y3:
       dettesFournisseurs.y3 +
       dettesChargesExternes.y3 +
       dettesImpots.y3 +
       dettesPersonnel.y3 +
       tvaAPayer.y3 +
-      (isIS ? dettesIS.y3 : 0),
+      (isIS ? dettesIS.y3 : 0) +
+      chargesAPayer.y3 +
+      produitsConstatesAvance.y3,
   };
 
   const bfr: YearAcc4 = {
@@ -581,6 +600,9 @@ export function calcBfr(
   return {
     stocksMatieres,
     creditTVA,
+    chargesConstateesAvance,
+    chargesAPayer,
+    produitsConstatesAvance,
     creancesClients,
     tvaAPayer,
     dettesFournisseurs,

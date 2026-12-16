@@ -82,6 +82,7 @@ export function buildBilanRows(
     mkRow("stocks", "Stocks de matières", "normal", stocks, { hideIfZero: true }),
     mkRow("credit_tva", "Crédit de TVA", "normal", creditTVA, { hideIfZero: true }),
     mkRow("creances_clients", "Créances clients", "normal", creancesClients, { hideIfZero: true }),
+    mkRow("charges_constatees_avance", "Charges constatées d'avance", "normal", bfr.chargesConstateesAvance, { hideIfZero: true }),
     mkRow("disponibilites", "Disponibilités (trésorerie)", "normal", disponibilites),
     mkRow("actif_circulant", "Total actif circulant", "subtotal", actifCirculant),
 
@@ -108,6 +109,8 @@ export function buildBilanRows(
     mkRow("dettes_personnel", "Dettes personnel", "normal", dettesPersonnel, { hideIfZero: true }),
     mkRow("dettes_impots", "Dettes impôts et taxes", "normal", dettesImpots, { hideIfZero: true }),
     mkRow("tva_a_payer", "TVA à payer", "normal", tvaAPayer, { hideIfZero: true }),
+    mkRow("charges_a_payer", "Charges à payer", "normal", bfr.chargesAPayer, { hideIfZero: true }),
+    mkRow("produits_constates_avance", "Produits constatés d'avance", "normal", bfr.produitsConstatesAvance, { hideIfZero: true }),
     ...(data.isIS ? [mkRow("dettes_is", "Impôt sur les sociétés (acompte)", "normal", dettesIS, { hideIfZero: true })] : []),
     mkRow("total_dettes_expl", "Total dettes d'exploitation", "subtotal", totalDettesExploitation),
 

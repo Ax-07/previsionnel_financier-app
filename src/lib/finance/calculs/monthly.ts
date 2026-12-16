@@ -25,6 +25,7 @@ import { coutAcquisitionImmo, facteurCoutImmo } from "@/lib/finance/calculs/amor
 import { seriesAutresFlux, type AutreFluxRow } from "@/lib/finance/calculs/autres-flux";
 import { seriesCreditBail } from "@/lib/finance/calculs/credit-bail";
 import { moisCessionParImmo, resoudreCessions } from "@/lib/finance/calculs/cessions";
+import { regularisations, seriesPrets } from "@/lib/finance/calculs/divers-bilan";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -256,6 +257,13 @@ export interface MonthlyCalcResult {
   chargesExternes: MonthlyAcc;
   /** Redevances de crédit-bail HT (incluses dans chargesExternes). */
   creditBail: MonthlyAcc;
+  /** Régularisations (variations de CCA / CAP / PCA) incluses dans les totaux. */
+  regulCA: MonthlyAcc;
+  regulChargesExt: MonthlyAcc;
+  regulPersonnel: MonthlyAcc;
+  regulImpots: MonthlyAcc;
+  /** Intérêts des prêts accordés (inclus dans produitsFinanciers). */
+  interetsPrets: MonthlyAcc;
   impotsTaxes: MonthlyAcc;
 
   // ── Personnel ─────────────────────────────────────────────────────────────
@@ -454,7 +462,27 @@ export function buildMonthlyCalc(
     return { caAcc, caByActivity, caByType, commissionsAcc };
   }
 
-  const { caAcc, caByActivity, caByType, commissionsAcc } = buildMonthlyCa();
+  const { caAcc: caAvantRegul, caByActivity, caByType, commissionsAcc } = buildMonthlyCa();
+
+  // ── Régularisations de fin d'exercice (CCA / CAP / PCA) ───────────────────
+  // Variation des soldes imputée au dernier mois de l'exercice, sans effet trésorerie.
+  const regul = regularisations(data.chargesBilan ?? [], data.produitsConstatesAvance ?? []);
+  const auDernierMois = (v: Record<YearKey, number>): MonthlyAcc => {
+    const acc = emptyAcc();
+    for (const yk of ["y1", "y2", "y3"] as YearKey[]) {
+      if (nMoisCtx[yk] > 0 && v[yk] !== 0) acc[yk][nMoisCtx[yk] - 1] = v[yk];
+    }
+    return acc;
+  };
+  const regulCAAcc = auDernierMois(regul.chiffreAffaires);
+  const regulChargesExtAcc = auDernierMois(regul.chargesExternes);
+  const regulPersonnelAcc = auDernierMois(regul.personnel);
+  const regulImpotsAcc = auDernierMois(regul.impotsTaxes);
+  const caAcc: MonthlyAcc = {
+    y1: sumSeries(caAvantRegul.y1, regulCAAcc.y1),
+    y2: sumSeries(caAvantRegul.y2, regulCAAcc.y2),
+    y3: sumSeries(caAvantRegul.y3, regulCAAcc.y3),
+  };
 
   // ── Achats & stocks ───────────────────────────────────────────────────────
   //
@@ -614,11 +642,16 @@ export function buildMonthlyCalc(
     data.creditsBaux ?? [], nMoisCtx, (d) => calendar.dateToSlot(d), false,
   ).ht as MonthlyAcc;
   const chargesExternesAcc: MonthlyAcc = {
-    y1: sumSeries(sumSeries(fournituresAcc.y1, servicesAcc.y1), creditBailAcc.y1),
-    y2: sumSeries(sumSeries(fournituresAcc.y2, servicesAcc.y2), creditBailAcc.y2),
-    y3: sumSeries(sumSeries(fournituresAcc.y3, servicesAcc.y3), creditBailAcc.y3),
+    y1: sumSeries(sumSeries(sumSeries(fournituresAcc.y1, servicesAcc.y1), creditBailAcc.y1), regulChargesExtAcc.y1),
+    y2: sumSeries(sumSeries(sumSeries(fournituresAcc.y2, servicesAcc.y2), creditBailAcc.y2), regulChargesExtAcc.y2),
+    y3: sumSeries(sumSeries(sumSeries(fournituresAcc.y3, servicesAcc.y3), creditBailAcc.y3), regulChargesExtAcc.y3),
   };
-  const impotsTaxesAcc = chargesExplSeries(data.impotsTaxes);
+  const impotsTaxesHorsRegul = chargesExplSeries(data.impotsTaxes);
+  const impotsTaxesAcc: MonthlyAcc = {
+    y1: sumSeries(impotsTaxesHorsRegul.y1, regulImpotsAcc.y1),
+    y2: sumSeries(impotsTaxesHorsRegul.y2, regulImpotsAcc.y2),
+    y3: sumSeries(impotsTaxesHorsRegul.y3, regulImpotsAcc.y3),
+  };
 
   // ── Personnel ─────────────────────────────────────────────────────────────
 
@@ -710,8 +743,16 @@ export function buildMonthlyCalc(
     remuDirigeantAcc,
     cotisationsTNSAcc,
     taxesSalairesAcc,
-    chargesPersonnelAcc,
+    chargesPersonnelAcc: chargesPersonnelHorsRegul,
   } = buildMonthlyPersonnel();
+  const chargesPersonnelAcc: MonthlyAcc = {
+    y1: sumSeries(chargesPersonnelHorsRegul.y1, regulPersonnelAcc.y1),
+    y2: sumSeries(chargesPersonnelHorsRegul.y2, regulPersonnelAcc.y2),
+    y3: sumSeries(chargesPersonnelHorsRegul.y3, regulPersonnelAcc.y3),
+  };
+
+  // ── Prêts accordés : intérêts reçus ───────────────────────────────────────
+  const interetsPretsAcc = seriesPrets(data.prets ?? [], nMoisCtx, (d) => calendar.dateToSlot(d)).interets as MonthlyAcc;
 
   // ── Cessions d'immobilisations ────────────────────────────────────────────
   const cessions = resoudreCessions(data, calendar.dateDebut);
@@ -910,7 +951,13 @@ export function buildMonthlyCalc(
   // ── Financier, résultats & CAF ────────────────────────────────────────────
 
   function buildMonthlyFinancierEtResultats() {
-    const produitsFinanciersAcc = autresFluxHT(data.financiersProduits);
+    // Produits financiers datés + intérêts des prêts accordés
+    const produitsFinHorsPrets = autresFluxHT(data.financiersProduits);
+    const produitsFinanciersAcc: MonthlyAcc = {
+      y1: sumSeries(produitsFinHorsPrets.y1, interetsPretsAcc.y1),
+      y2: sumSeries(produitsFinHorsPrets.y2, interetsPretsAcc.y2),
+      y3: sumSeries(produitsFinHorsPrets.y3, interetsPretsAcc.y3),
+    };
 
     const interetsEmpruntsAcc = emptyAcc();
     for (const emprunt of data.emprunts) {
@@ -1040,6 +1087,11 @@ export function buildMonthlyCalc(
     chargesExternes: chargesExternesAcc,
     chargesExtTotal: chargesExternesAcc,
     creditBail: creditBailAcc,
+    regulCA: regulCAAcc,
+    regulChargesExt: regulChargesExtAcc,
+    regulPersonnel: regulPersonnelAcc,
+    regulImpots: regulImpotsAcc,
+    interetsPrets: interetsPretsAcc,
     impotsTaxes: impotsTaxesAcc,
     salairesBruts: salairesBrutsAcc,
     chargesPatronales: chargesPatronalesAcc,
