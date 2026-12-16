@@ -36,7 +36,7 @@ interface ChargeConfig {
 const CHARGE_CONFIG: Record<TypeChargePersonnel, ChargeConfig> = {
   AUTRE: {
     title: "Autres charges de personnel",
-    description: "Primes, indemnités, avantages en nature et toute autre charge liée au personnel",
+    description: "Primes, indemnités, avantages en nature, intéressement, abondement PEE… (charges de personnel, payées à la date saisie)",
     icon: <Package className="h-4 w-4" />,
     listKey: "autresCharges",
     dirtyKey: "hasUnsavedAutresCharges",
@@ -45,7 +45,7 @@ const CHARGE_CONFIG: Record<TypeChargePersonnel, ChargeConfig> = {
   },
   REMBOURSEMENT: {
     title: "Remboursements de frais",
-    description: "Remboursements de frais de déplacement, repas, téléphone, etc.",
+    description: "Frais de déplacement, repas, téléphone… remboursés aux salariés (charges externes, payées à la date saisie)",
     icon: <RotateCcw className="h-4 w-4" />,
     listKey: "remboursements",
     dirtyKey: "hasUnsavedRemboursements",
@@ -54,12 +54,13 @@ const CHARGE_CONFIG: Record<TypeChargePersonnel, ChargeConfig> = {
   },
   PARTICIPATION: {
     title: "Participation des salariés",
-    description: "Participation aux résultats, intéressement, plan d'épargne entreprise",
+    description:
+      "Réserve spéciale de participation de chaque exercice : charge à la clôture, déductible de l'IS l'exercice suivant. Les versements se saisissent dans Divers.",
     icon: <UsersRound className="h-4 w-4" />,
     listKey: "participations",
     dirtyKey: "hasUnsavedParticipations",
     withDates: false,
-    withCalcAuto: true,
+    withCalcAuto: false,
   },
 };
 

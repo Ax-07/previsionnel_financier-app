@@ -179,6 +179,7 @@ export function buildCRTree(
     ...(nonZero(fc.services) ? [node("services", "Services extérieurs", fc.services, "normal", childNodes(servicesRows, "services"), true)] : []),
     ...(nonZero(fc.creditBail) ? [node("credit_bail", "Redevances de crédit-bail", fc.creditBail, "normal", undefined, true)] : []),
     ...(nonZero(fc.assuranceEmprunts) ? [node("assurance_emprunts", "Assurance emprunteur", fc.assuranceEmprunts, "normal", undefined, true)] : []),
+    ...(nonZero(fc.remboursementsFrais) ? [node("remboursements_frais", "Remboursements de frais au personnel", fc.remboursementsFrais, "normal", undefined, true)] : []),
     ...(nonZero(fc.regulChargesExt) ? [node("regul_charges_ext", "Charges constatées d'avance / à payer (variation)", fc.regulChargesExt, "normal", undefined, true)] : []),
 
     node("charges_ext", "Charges externes (Total)", fc.chargesExternes, "subtotal"),
@@ -191,6 +192,7 @@ export function buildCRTree(
     node("taxes_salaires", "Taxes assises sur les salaires", fc.chargesPersonnel.taxesSalairesTotal, "normal", childNodes(taxesSalairesRows, "taxes_sal"),
       taxesSalairesRows.length === 0,
     ),
+    ...(nonZero(fc.autresChargesPersonnel) ? [node("autres_charges_personnel", "Autres charges de personnel (primes, indemnités…)", fc.autresChargesPersonnel, "normal", undefined, true)] : []),
     ...(nonZero(fc.regulPersonnel) ? [node("regul_personnel", "Charges de personnel à payer / d'avance (variation)", fc.regulPersonnel, "normal", undefined, true)] : []),
     node("charges_personnel", "Charges de personnel (Total)", fc.chargesPersonnel.total, "subtotal"),
 
@@ -324,6 +326,11 @@ export function buildCRTree(
       ? [node("vnc_cession", "Valeur nette comptable des immobilisations cédées", fc.vncCession, "normal", undefined, true)]
       : []),
     ...(nonZero(fc.resExcep) ? [node("res_excep", "Résultat exceptionnel", fc.resExcep, "result", undefined, true)] : []),
+
+    // ── PARTICIPATION ─────────────────────────────────────────────────────
+    ...(nonZero(fc.participation)
+      ? [node("participation", "Participation des salariés aux résultats", fc.participation, "normal", undefined, true)]
+      : []),
 
     // ── IS ────────────────────────────────────────────────────────────────
     ...(isIS ? [node("is", "Impôt sur les bénéfices (IS)", fc.isParAnnee, "normal", undefined, true)] : []),

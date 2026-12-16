@@ -122,6 +122,8 @@ export async function fetchScenarioData(dossierId: string) {
     chargesBilan,
     produitsConstatesAvance,
     dividendes,
+    lignesChargesPersonnel,
+    deblocagesParticipation,
   ] = await Promise.all([
     prisma.activite.findMany({ where: { scenarioId } }),
     prisma.activiteCommission.findMany({ where: { scenarioId } }),
@@ -189,6 +191,8 @@ export async function fetchScenarioData(dossierId: string) {
     prisma.autreChargeBilan.findMany({ where: { scenarioId } }),
     prisma.autreProduitConstate.findMany({ where: { scenarioId } }),
     prisma.diversFluxDate.findMany({ where: { scenarioId, type: "DIVIDENDE" } }),
+    prisma.ligneChargePersonnel.findMany({ where: { scenarioId } }),
+    prisma.diversFluxDate.findMany({ where: { scenarioId, type: "DEBLOCAGE_PARTICIPATION" } }),
   ]).catch((cause: unknown) => {
     console.error("[fetchScenarioData] Échec du chargement parallèle des données", {
       dossierId,
@@ -246,6 +250,8 @@ export async function fetchScenarioData(dossierId: string) {
     chargesBilan,
     produitsConstatesAvance,
     dividendes,
+    lignesChargesPersonnel,
+    deblocagesParticipation,
   };
 }
 

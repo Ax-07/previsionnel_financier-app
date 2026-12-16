@@ -317,3 +317,35 @@ describe("Report en arrière des déficits", () => {
     expect(fc.resNet.y2).toBeCloseTo(fc.resCourant.y2 + fc.resExcep.y2 - fc.isParAnnee.y2 + fc.carryBack.y2, 2);
   });
 });
+
+// ── Onglet Personnel : autres charges, remboursements, participation ─────────
+
+describe("Autres charges de personnel, remboursements de frais et participation", () => {
+  const ligne = (o: Record<string, unknown>) => ({ id: `lp-${Math.random()}`, libelle: "x", hypothese: "COMMUNE", actif: true,
+    calcAuto: false, dateN: "", montantN: 0, dateN1: "", montantN1: 0, dateN2: "", montantN2: 0, ...o });
+  const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+
+  it("autres charges en charges de personnel, remboursements en charges externes", () => {
+    const fc = buildFinCalc(scenario({
+      lignesChargesPersonnel: [ligne({ type: "AUTRE", montantN: 3000 }), ligne({ type: "REMBOURSEMENT", montantN: 1200 })],
+    }), DATE_DEMARRAGE);
+    expect(fc.chargesPersonnel.total.y1 - base.chargesPersonnel.total.y1).toBeCloseTo(3000, 2);
+    expect(fc.chargesExternes.y1 - base.chargesExternes.y1).toBeCloseTo(1200, 2);
+  });
+
+  it("participation : après le résultat exceptionnel, déductible l'exercice suivant, dette jusqu'au versement", () => {
+    const data = scenario({
+      lignesChargesPersonnel: [ligne({ type: "PARTICIPATION", montantN: 4000 })],
+      deblocagesParticipation: [{ id: "d", libelle: "v", hypothese: "COMMUNE", actif: true, type: "DEBLOCAGE_PARTICIPATION",
+        dateN: null, montantN: 0, dateN1: "2027-05-31", montantN1: 4000, dateN2: null, montantN2: 0 }],
+    });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    expect(fc.resCourant.y1).toBeCloseTo(base.resCourant.y1, 2);
+    expect(fc.resNet.y1).toBeCloseTo(fc.resCourant.y1 + fc.resExcep.y1 - 4000 - fc.isParAnnee.y1, 2);
+    expect(fc.isParAnnee.y1).toBeCloseTo(base.isParAnnee.y1, 2); // non déductible en N
+    expect(fc.isParAnnee.y2).toBeLessThan(base.isParAnnee.y2); // déduite en N+1
+    const v = (k: string, yk: "y1" | "y2") => buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === k)?.values[yk].amount ?? 0;
+    expect(v("dette_participation", "y1")).toBeCloseTo(4000, 2);
+    expect(v("dette_participation", "y2")).toBeCloseTo(0, 2);
+  });
+});

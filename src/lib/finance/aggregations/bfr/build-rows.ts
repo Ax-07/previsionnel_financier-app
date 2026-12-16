@@ -29,6 +29,7 @@ export function buildBfrRows(
     creancesClients,
     subventionsARecevoir,
     creanceCarryBack,
+    detteParticipation,
     chargesConstateesAvance,
     chargesAPayer,
     produitsConstatesAvance,
@@ -119,6 +120,7 @@ export function buildBfrRows(
       : []),
     mkRow("charges_a_payer", "Charges à payer", "", "normal", chargesAPayer, { hideIfZero: true }),
     mkRow("produits_constates_avance", "Produits constatés d'avance", "", "normal", produitsConstatesAvance, { hideIfZero: true }),
+    mkRow("dette_participation", "Participation des salariés à verser", "", "normal", detteParticipation, { hideIfZero: true }),
     mkRow("total_ressources", "Total des ressources", "=", "subtotal", totalRessources),
 
     mkRow("variation_bfr", "Variation du BFR", "", "normal", variationBFR),

@@ -19,6 +19,12 @@ import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs
 import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
 import { calcAjustementNet, calcISDetail } from "@/lib/finance/calculs/is";
 import { seriesDividendes } from "@/lib/finance/calculs/divers-bilan";
+import {
+  deductionFiscaleParticipation,
+  detteParticipation,
+  participationParExercice,
+  seriesVersementsParticipation,
+} from "@/lib/finance/calculs/charges-personnel";
 import { calcTVA } from "@/lib/finance/calculs/calc-tva";
 import { calcBfr } from "@/lib/finance/calculs/bfr";
 import {
@@ -94,6 +100,8 @@ export function buildFinCalc(
     chargesBilan: filterByHypothese(data.chargesBilan ?? [], hypotheseActive),
     produitsConstatesAvance: filterByHypothese(data.produitsConstatesAvance ?? [], hypotheseActive),
     dividendes: filterByHypothese(data.dividendes ?? [], hypotheseActive),
+    lignesChargesPersonnel: filterByHypothese(data.lignesChargesPersonnel ?? [], hypotheseActive),
+    deblocagesParticipation: filterByHypothese(data.deblocagesParticipation ?? [], hypotheseActive),
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
@@ -135,7 +143,15 @@ export function buildFinCalc(
 
   // ── IS : nécessite resCourant et resExcep calculés d'abord ────────────────
   const _capital = calcCapitalRembourse(d, toExerciceKey);
-  const _ajustementNet = calcAjustementNet(d);
+  // Participation des salariés : déductible l'exercice suivant sa constatation
+  const participation = participationParExercice(d.lignesChargesPersonnel);
+  const _deductionParticipation = deductionFiscaleParticipation(participation);
+  const _ajustementsSaisis = calcAjustementNet(d);
+  const _ajustementNet = {
+    y1: _ajustementsSaisis.y1 + _deductionParticipation.y1,
+    y2: _ajustementsSaisis.y2 + _deductionParticipation.y2,
+    y3: _ajustementsSaisis.y3 + _deductionParticipation.y3,
+  };
 
   // Passe 1 : IS = 0 pour obtenir resCourant (IS dépend de RCAI → calcul après)
   const mc0: MonthlyCalcResult = buildMonthlyCalc(d, calendar.dateDebut, { y1: 0, y2: 0, y3: 0 });
@@ -181,6 +197,12 @@ export function buildFinCalc(
   };
   const fournitures = sum(mc.fournitures);
   const creditBail = sum(mc.creditBail);
+  const remboursementsFrais = sum(mc.remboursementsFrais);
+  const autresChargesPersonnel = sum(mc.autresChargesPersonnel);
+  const versementsParticipation = seriesVersementsParticipation(
+    d.deblocagesParticipation, calendar.dureesMois, (x) => calendar.dateToSlot(x),
+  ).parExercice;
+  const detteParticipationSalaries = detteParticipation(participation, versementsParticipation);
   const assuranceEmprunts = sum(mc.assuranceEmprunts);
   const regulCA = sum(mc.regulCA);
   const regulChargesExt = sum(mc.regulChargesExt);
@@ -265,7 +287,8 @@ export function buildFinCalc(
   // ── BFR — variation annuelle exposée dans FinCalcResult ──────────────────
   // Appel minimal : seuls stockFinal, tva, moisDebut, isParAnnee sont requis.
   const { variationBFR } = calcBfr(d, {
-    stockFinal, tva, moisDebut, isParAnnee, isAPayer, creanceCarryBack, exBorne1, exBorne2, exBorne3,
+    stockFinal, tva, moisDebut, isParAnnee, isAPayer, creanceCarryBack, detteParticipationSalaries,
+    exBorne1, exBorne2, exBorne3,
   });
 
   // ── Drill-down CAF ────────────────────────────────────────────────────────
@@ -312,6 +335,11 @@ export function buildFinCalc(
     fournitures,
     services,
     creditBail,
+    remboursementsFrais,
+    autresChargesPersonnel,
+    participation,
+    versementsParticipation,
+    detteParticipationSalaries,
     assuranceEmprunts,
     regulCA,
     regulChargesExt,
