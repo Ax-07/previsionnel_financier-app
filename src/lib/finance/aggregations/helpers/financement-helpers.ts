@@ -29,6 +29,7 @@ import type { AmountValue } from "@/lib/finance/aggregations/helpers/shared-help
 import { fluxLigneEcheancier, type LigneEcheancierFlux } from "@/lib/finance/calculs/emprunts";
 import { coutAcquisitionImmo, immosSansDecaissement } from "@/lib/finance/calculs/amortissements";
 import { resoudreCessions } from "@/lib/finance/calculs/cessions";
+import { encoursPrets, seriesReductionsCapital } from "@/lib/finance/calculs/divers-bilan";
 
 export type FinRowValue = AmountValue;
 
@@ -276,6 +277,10 @@ export interface FinancementBaseResult {
   subventionsInvest: Record<FinKey, number>;
   /** Prix de cession HT des immobilisations. */
   cessionsImmo: Record<FinKey, number>;
+  /** Prêts accordés, nets des remboursements reçus (emploi). */
+  pretsAccordes: Record<FinKey, number>;
+  /** Réductions de capital remboursées aux associés (emploi). */
+  reductionCapital: Record<FinKey, number>;
   /** Total des ressources = apports + CC + emprunts + CAF + subventions. */
   totalRessources: Record<FinKey, number>;
 }
@@ -318,6 +323,14 @@ export function buildFinancementBase(
     const k = toKey(c.date);
     if (k) cessionsImmo[k] += c.prixVenteHT;
   }
+  // Prêts accordés (variation de l'encours) et réductions de capital remboursées
+  const encours = encoursPrets(data.prets ?? [], { y1: fc.exBorne1, y2: fc.exBorne2, y3: fc.exBorne3 });
+  const pretsAccordes: Record<FinKey, number> = {
+    y0: 0, y1: encours.y1, y2: encours.y2 - encours.y1, y3: encours.y3 - encours.y2,
+  };
+  const red = seriesReductionsCapital(data.operationsCapital ?? [], fc.calendar.dureesMois, (d) => fc.calendar.dateToSlot(d)).parExercice;
+  const reductionCapital: Record<FinKey, number> = { y0: 0, ...red };
+
   const totalRessources: Record<FinKey, number> = {
     y0: apportsCapital.y0 + apportsCC.y0 + nouveauxEmprunts.y0 + caf.y0 + subventionsInvest.y0 + cessionsImmo.y0,
     y1: apportsCapital.y1 + apportsCC.y1 + nouveauxEmprunts.y1 + caf.y1 + subventionsInvest.y1 + cessionsImmo.y1,
@@ -341,6 +354,8 @@ export function buildFinancementBase(
     immoFinancieresChildren,
     subventionsInvest,
     cessionsImmo,
+    pretsAccordes,
+    reductionCapital,
     totalRessources,
   };
 }

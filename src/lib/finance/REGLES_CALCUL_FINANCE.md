@@ -1389,3 +1389,28 @@ Levée d'option : valeur résiduelle = immobilisation corporelle (non amortie) e
                  contrat, payée TTC
 ```
 
+
+## Annexe — Capital, prêts accordés, régularisations
+
+Module : `calculs/divers-bilan.ts`
+
+```
+Prêts accordés : échéances constantes au taux proportionnel (taux / périodes par an),
+                 1re échéance une période après le versement
+  Versement    : décaissement à la date de début
+  Échéances    : encaissements (capital + intérêts)
+  Intérêts     : produits financiers
+  Encours      : immobilisations financières (brut), Δ encours = emploi du PF/TF
+
+Opérations sur le capital (montant N / N+1 / N+2, à la date si elle tombe dans
+l'exercice, sinon au dernier mois)
+  Réduction     : décaissement (remboursement aux associés), capital −
+  Incorporation : capital +, report à nouveau −, capitaux propres inchangés
+
+Régularisations (soldes de fin d'exercice, effet CR = variation du solde)
+  CCA : actif ; charge − Δ solde
+  CAP : passif ; charge + Δ solde
+  PCA : passif ; CA − Δ solde
+  Nature : PERSONNEL → charges de personnel, IMPOTS_TAXES → impôts et taxes,
+           sinon charges externes. Aucun flux de trésorerie propre.
+```

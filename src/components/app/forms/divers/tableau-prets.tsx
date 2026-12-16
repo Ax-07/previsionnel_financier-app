@@ -252,7 +252,7 @@ export function TableauPrets({
     <div className="space-y-3">
       <SectionHeader
         title="Prêts inter-entreprises"
-        description="Prêts accordés ou reçus entre entreprises liées — échéance calculée automatiquement."
+        description="Prêts accordés par l'entreprise (sortie de trésorerie, créance en immobilisations financières, intérêts en produits financiers). Échéances constantes, la première une période après le versement."
         isDirty={isDirty}
         isSaving={isPending}
         onAdd={addRow}

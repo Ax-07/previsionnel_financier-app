@@ -57,6 +57,13 @@ export interface FinCalcCharges {
   fournitures: YearAcc;
   /** Redevances de crédit-bail HT (charges externes). */
   creditBail: YearAcc;
+  /** Régularisations de fin d'exercice (variations), incluses dans les totaux. */
+  regulCA: YearAcc;
+  regulChargesExt: YearAcc;
+  regulPersonnel: YearAcc;
+  regulImpots: YearAcc;
+  /** Intérêts des prêts accordés (inclus dans les produits financiers). */
+  interetsPrets: YearAcc;
   /** Prix de cession HT des immobilisations (produits exceptionnels). */
   produitsCession: YearAcc;
   /** Valeur nette comptable des immobilisations cédées (charges exceptionnelles). */

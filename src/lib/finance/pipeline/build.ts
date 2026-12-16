@@ -88,6 +88,10 @@ export function buildFinCalc(
     ajustementsFiscaux: filterByHypothese(data.ajustementsFiscaux, hypotheseActive),
     cessionsImmobilisations: filterByHypothese(data.cessionsImmobilisations ?? [], hypotheseActive),
     creditsBaux: filterByHypothese(data.creditsBaux ?? [], hypotheseActive),
+    operationsCapital: filterByHypothese(data.operationsCapital ?? [], hypotheseActive),
+    prets: filterByHypothese(data.prets ?? [], hypotheseActive),
+    chargesBilan: filterByHypothese(data.chargesBilan ?? [], hypotheseActive),
+    produitsConstatesAvance: filterByHypothese(data.produitsConstatesAvance ?? [], hypotheseActive),
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
@@ -162,6 +166,11 @@ export function buildFinCalc(
   };
   const fournitures = sum(mc.fournitures);
   const creditBail = sum(mc.creditBail);
+  const regulCA = sum(mc.regulCA);
+  const regulChargesExt = sum(mc.regulChargesExt);
+  const regulPersonnel = sum(mc.regulPersonnel);
+  const regulImpots = sum(mc.regulImpots);
+  const interetsPrets = sum(mc.interetsPrets);
   const produitsCession = sum(mc.produitsCession);
   const vncCession = sum(mc.vncCession);
   const services = sum(mc.services);
@@ -283,6 +292,11 @@ export function buildFinCalc(
     fournitures,
     services,
     creditBail,
+    regulCA,
+    regulChargesExt,
+    regulPersonnel,
+    regulImpots,
+    interetsPrets,
     produitsCession,
     vncCession,
     subventions,

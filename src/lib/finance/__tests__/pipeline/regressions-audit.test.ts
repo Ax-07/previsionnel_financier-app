@@ -135,6 +135,23 @@ const IMMO_CEDEE = { id: "four", libelle: "Four", nature: "CORPOREL", actif: tru
   dureeAmortissement: 5, dateAcquisition: new Date("2026-02-01"), modeAmortissement: "LINEAIRE",
   tauxTVA: 20, typeTva: "RECUPERABLE", lignesAmortissement: [] };
 
+function pret(o: Record<string, unknown> = {}) {
+  return { id: `p-${Math.random()}`, libelle: "Prêt filiale", hypothese: "COMMUNE", actif: true,
+    dateDebut: "2026-03-01", capital: 12000, taux: 5, dureeMois: 24, periodicite: "MENSUELLE", ...o };
+}
+function operationCapital(o: Record<string, unknown> = {}) {
+  return { id: `oc-${Math.random()}`, libelle: "Opération", hypothese: "COMMUNE", actif: true,
+    type: "REDUCTION", date: "2027-06-15", montantN: 0, montantN1: 5000, montantN2: 0, ...o };
+}
+function chargeBilan(o: Record<string, unknown> = {}) {
+  return { id: `cb-${Math.random()}`, libelle: "Assurance payée d'avance", hypothese: "COMMUNE", actif: true,
+    type: "CHARGE_CONSTATEE_AVANCE", nature: "CHARGES_EXTERNES", montantN: 1200, montantN1: 0, montantN2: 0, ...o };
+}
+function pca(o: Record<string, unknown> = {}) {
+  return { id: `pca-${Math.random()}`, libelle: "Abonnements encaissés d'avance", hypothese: "COMMUNE", actif: true,
+    nature: "CLIENTS", montantN: 3000, montantN1: 0, montantN2: 0, ...o };
+}
+
 /** Scénario avec exercices de durées données (1er exercice démarrant le 1er septembre 2026). */
 function exercices(dureeY1: number, overrides: Record<string, unknown> = {}): ScenarioFinData {
   const debut = new Date("2026-09-01");
@@ -496,6 +513,69 @@ describe("Crédit-bail", () => {
   });
 });
 
+// ── 2 sexies. Prêts, capital, régularisations (C1) ─────────────────────────
+
+describe("Prêts accordés", () => {
+  it("intérêts en produits financiers, encours en immobilisation financière", () => {
+    const data = scenario({ prets: [pret()] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    // Référence : 12 000 € à 5 %/12 sur 24 mois, 1re échéance le 01/04/2026 → 9 échéances en Y1
+    const t = 0.05 / 12;
+    const a = (12000 * t) / (1 - Math.pow(1 + t, -24));
+    let crd = 12000, interetsY1 = 0;
+    for (let k = 1; k <= 9; k++) { const i = crd * t; interetsY1 += i; crd -= a - i; }
+    expect(fc.interetsPrets.y1).toBeCloseTo(interetsY1, 2);
+    const brutFin = buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === "immo_fin_brute")?.values.y1.amount ?? 0;
+    expect(brutFin).toBeCloseTo(crd, 2);
+  });
+});
+
+describe("Opérations sur le capital", () => {
+  const v = (data: ScenarioFinData, key: string, k: (typeof YK)[number]) => {
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    return buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === key)?.values[k].amount ?? 0;
+  };
+
+  it("réduction de capital : capital et trésorerie diminuent à la date saisie", () => {
+    const data = scenario({ operationsCapital: [operationCapital()] });
+    expect(v(SCENARIO_CREATION, "capital_social", "y2") - v(data, "capital_social", "y2")).toBeCloseTo(5000, 2);
+    const { dec } = soldePlan(data);
+    expect(dec.decReductionCapital.y2[5]).toBeCloseTo(5000, 2); // juin 2027
+  });
+
+  it("incorporation de réserves : capital ↑, réserves ↓, capitaux propres inchangés", () => {
+    const data = scenario({ operationsCapital: [operationCapital({ type: "AUGMENTATION_INCORPORATION", montantN1: 3000 })] });
+    expect(v(data, "capital_social", "y2") - v(SCENARIO_CREATION, "capital_social", "y2")).toBeCloseTo(3000, 2);
+    expect(v(data, "report_a_nouveau", "y2") - v(SCENARIO_CREATION, "report_a_nouveau", "y2")).toBeCloseTo(-3000, 2);
+    expect(v(data, "capitaux_propres", "y2")).toBeCloseTo(v(SCENARIO_CREATION, "capitaux_propres", "y2"), 2);
+  });
+});
+
+describe("Régularisations de fin d'exercice", () => {
+  const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+
+  it("CCA : charges externes corrigées de la variation, solde à l'actif", () => {
+    const data = scenario({ chargesBilan: [chargeBilan()] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    expect(fc.chargesExternes.y1 - base.chargesExternes.y1).toBeCloseTo(-1200, 2);
+    expect(fc.chargesExternes.y2 - base.chargesExternes.y2).toBeCloseTo(1200, 2);
+    expect(buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === "charges_constatees_avance")?.values.y1.amount).toBeCloseTo(1200, 2);
+  });
+
+  it("CAP de personnel : charge de l'exercice, dette au passif", () => {
+    const data = scenario({ chargesBilan: [chargeBilan({ type: "CHARGE_A_PAYER", nature: "PERSONNEL", montantN: 2000, montantN1: 2000 })] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    expect(fc.chargesPersonnel.total.y1 - base.chargesPersonnel.total.y1).toBeCloseTo(2000, 2);
+    expect(fc.chargesPersonnel.total.y2 - base.chargesPersonnel.total.y2).toBeCloseTo(0, 2);
+  });
+
+  it("PCA : chiffre d'affaires reporté sur l'exercice suivant", () => {
+    const fc = buildFinCalc(scenario({ produitsConstatesAvance: [pca()] }), DATE_DEMARRAGE);
+    expect(fc.ca.y1 - base.ca.y1).toBeCloseTo(-3000, 2);
+    expect(fc.ca.y2 - base.ca.y2).toBeCloseTo(3000, 2);
+  });
+});
+
 // ── 3. Plan de trésorerie = bilan ────────────────────────────────────────────
 
 const PARAMS = SCENARIO_CREATION.scenario.parametres as Record<string, unknown>;
@@ -568,6 +648,16 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
   "crédit-bail trimestriel avec 1er loyer majoré et levée d'option": scenario({
     creditsBaux: [creditBail({ periodicite: "TRIMESTRIEL", duree: 24, premierLoyer: 6000, taux: 4, valeurResiduelle: 2000 })],
   }),
+  // C1 — prêts, capital, régularisations
+  "prêt accordé mensuel": scenario({ prets: [pret()] }),
+  "prêt accordé trimestriel sans intérêt": scenario({ prets: [pret({ taux: 0, periodicite: "TRIMESTRIELLE", dureeMois: 36 })] }),
+  "réduction de capital": scenario({ operationsCapital: [operationCapital()] }),
+  "réduction de capital sans date": scenario({ operationsCapital: [operationCapital({ date: null, montantN: 2000 })] }),
+  "incorporation de réserves": scenario({ operationsCapital: [operationCapital({ type: "AUGMENTATION_INCORPORATION", montantN1: 3000 })] }),
+  "charges constatées d'avance et à payer": scenario({
+    chargesBilan: [chargeBilan(), chargeBilan({ type: "CHARGE_A_PAYER", nature: "IMPOTS_TAXES", montantN: 800, montantN1: 900, montantN2: 1000 })],
+  }),
+  "produits constatés d'avance": scenario({ produitsConstatesAvance: [pca({ montantN1: 1500 })] }),
   // I1 à I3 — exercices courts / longs, calendrier de l'IS
   "1er exercice de 4 mois, charge trimestrielle et emprunt": exercices(4, {
     emprunts: [emprunt({ dateDéblocage: "2026-09-15" })],

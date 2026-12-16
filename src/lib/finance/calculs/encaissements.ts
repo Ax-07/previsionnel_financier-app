@@ -28,6 +28,7 @@ import { dateToSlot } from "@/lib/finance/pipeline/calendar";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 import { seriesAutresFlux } from "@/lib/finance/calculs/autres-flux";
 import { resoudreCessions } from "@/lib/finance/calculs/cessions";
+import { seriesPrets } from "@/lib/finance/calculs/divers-bilan";
 export type { TemporelCtx } from "@/lib/finance/pipeline/calendar";
 export { buildTemporelCtx, dateToSlot } from "@/lib/finance/pipeline/calendar";
 
@@ -70,6 +71,8 @@ export interface EncaissementsResult {
   encAutresProduits: Yk3;
   /** Prix de cession des immobilisations (TTC). */
   encCessions: Yk3;
+  /** Remboursements reçus des prêts accordés (capital + intérêts). */
+  encPrets: Yk3;
   encDivers: Yk3;
   totalEnc: Yk3;
   /** Détail par activité (pour les lignes enfants de l'arbre UI) */
@@ -96,7 +99,7 @@ export function calcEncaissements(
     | "dateDemarrage"
     | "diversEncaissements"
   > &
-    Partial<Pick<ScenarioFinData, "cessionsImmobilisations" | "calendar">>,
+    Partial<Pick<ScenarioFinData, "cessionsImmobilisations" | "calendar" | "prets">>,
   ctx: TemporelCtx,
 ): EncaissementsResult {
   const { yearStarts, isFranchise } = ctx;
@@ -193,6 +196,9 @@ export function calcEncaissements(
     addToYk3(encCessions, c.date, c.prixVenteHT * coef, yearStarts);
   }
 
+  // ── Prêts accordés : échéances reçues (capital + intérêts) ──────────────────
+  const encPrets: Yk3 = seriesPrets(data.prets ?? [], nMoisCtx, (d) => dateToSlot(d, yearStarts)).encaissements;
+
   // ── Encaissements divers ────────────────────────────────────────────────────
   const encDivers: Yk3 = zeroYk3(nMoisCtx);
   for (const flux of data.diversEncaissements) {
@@ -206,9 +212,9 @@ export function calcEncaissements(
 
   // ── Total ───────────────────────────────────────────────────────────────────
   const totalEnc: Yk3 = {
-    y1: sumAll(encApportsCapital.y1, encApportsCC.y1, encEmprunts.y1, encProdVendue.y1, encSubvExpl.y1, encSubvInvest.y1, encAutresProduits.y1, encCessions.y1, encDivers.y1),
-    y2: sumAll(encApportsCapital.y2, encApportsCC.y2, encEmprunts.y2, encProdVendue.y2, encSubvExpl.y2, encSubvInvest.y2, encAutresProduits.y2, encCessions.y2, encDivers.y2),
-    y3: sumAll(encApportsCapital.y3, encApportsCC.y3, encEmprunts.y3, encProdVendue.y3, encSubvExpl.y3, encSubvInvest.y3, encAutresProduits.y3, encCessions.y3, encDivers.y3),
+    y1: sumAll(encApportsCapital.y1, encApportsCC.y1, encEmprunts.y1, encProdVendue.y1, encSubvExpl.y1, encSubvInvest.y1, encAutresProduits.y1, encCessions.y1, encPrets.y1, encDivers.y1),
+    y2: sumAll(encApportsCapital.y2, encApportsCC.y2, encEmprunts.y2, encProdVendue.y2, encSubvExpl.y2, encSubvInvest.y2, encAutresProduits.y2, encCessions.y2, encPrets.y2, encDivers.y2),
+    y3: sumAll(encApportsCapital.y3, encApportsCC.y3, encEmprunts.y3, encProdVendue.y3, encSubvExpl.y3, encSubvInvest.y3, encAutresProduits.y3, encCessions.y3, encPrets.y3, encDivers.y3),
   };
 
   return {
@@ -220,6 +226,7 @@ export function calcEncaissements(
     encSubvInvest,
     encAutresProduits,
     encCessions,
+    encPrets,
     encDivers,
     totalEnc,
     activitesEncData,

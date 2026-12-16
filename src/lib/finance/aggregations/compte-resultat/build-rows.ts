@@ -147,6 +147,7 @@ export function buildCRTree(
       ]
       : []),
 
+    ...(nonZero(fc.regulCA) ? [node("regul_ca", "Produits constatés d'avance (variation)", fc.regulCA, "normal", undefined, true)] : []),
     node("ca", "Chiffre d'affaires", ca, "subtotal"),
 
     ...(nonZero(fc.prodImmo) ? [node("prod_immo", "Productions immobilisées", fc.prodImmo, "normal", undefined, true)] : []),
@@ -171,6 +172,7 @@ export function buildCRTree(
     ...(nonZero(fc.fournitures) ? [node("fournitures", "Fournitures consommables", fc.fournitures, "normal", childNodes(fournituresRows, "fournitures"), true)] : []),
     ...(nonZero(fc.services) ? [node("services", "Services extérieurs", fc.services, "normal", childNodes(servicesRows, "services"), true)] : []),
     ...(nonZero(fc.creditBail) ? [node("credit_bail", "Redevances de crédit-bail", fc.creditBail, "normal", undefined, true)] : []),
+    ...(nonZero(fc.regulChargesExt) ? [node("regul_charges_ext", "Charges constatées d'avance / à payer (variation)", fc.regulChargesExt, "normal", undefined, true)] : []),
 
     node("charges_ext", "Charges externes (Total)", fc.chargesExternes, "subtotal"),
 
@@ -182,9 +184,13 @@ export function buildCRTree(
     node("taxes_salaires", "Taxes assises sur les salaires", fc.chargesPersonnel.taxesSalairesTotal, "normal", childNodes(taxesSalairesRows, "taxes_sal"),
       taxesSalairesRows.length === 0,
     ),
+    ...(nonZero(fc.regulPersonnel) ? [node("regul_personnel", "Charges de personnel à payer / d'avance (variation)", fc.regulPersonnel, "normal", undefined, true)] : []),
     node("charges_personnel", "Charges de personnel (Total)", fc.chargesPersonnel.total, "subtotal"),
 
-    node("impots_taxes", "Impôts et taxes", fc.impotsTaxes, "normal", childNodes(impotsRows, "impots"), true),
+    node("impots_taxes", "Impôts et taxes", fc.impotsTaxes, "normal", [
+      ...(childNodes(impotsRows, "impots") ?? []),
+      ...(nonZero(fc.regulImpots) ? [node("regul_impots", "Impôts à payer (variation)", fc.regulImpots, "normal")] : []),
+    ], true),
     node("dotations_amort", "Dotations aux amortissements", fc.dotationsAmort, "normal", dotationsParImmoData.length > 0
         ? [
           ...(dotParNature.CORPOREL.length > 0
@@ -220,7 +226,10 @@ export function buildCRTree(
 
     // ── RÉSULTAT FINANCIER ────────────────────────────────────────────────
     ...(nonZero(fc.produitsFinanciers)
-      ? [node("produits_fin", "Produits financiers", fc.produitsFinanciers, "normal", childNodes(prodFinRows, "prod_fin"), true)]
+      ? [node("produits_fin", "Produits financiers", fc.produitsFinanciers, "normal", [
+          ...(childNodes(prodFinRows, "prod_fin") ?? []),
+          ...(nonZero(fc.interetsPrets) ? [node("interets_prets", "Intérêts des prêts accordés", fc.interetsPrets, "normal")] : []),
+        ], true)]
       : []),
 
     ...(nonZero(fc.chargesFinTotal)

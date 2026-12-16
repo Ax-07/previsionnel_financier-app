@@ -15,6 +15,7 @@
  */
 
 import { resoudreCessions } from "@/lib/finance/calculs/cessions";
+import { encoursPrets, incorporationsCumulees, seriesReductionsCapital } from "@/lib/finance/calculs/divers-bilan";
 import type { FinCalcResult } from "@/lib/finance/calculs";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { calcBfr } from "@/lib/finance/calculs/bfr";
@@ -100,13 +101,24 @@ export function buildBilanContext(
     exBorne3,
     fc.dotationsParImmoAcc,
     cessions,
+    encoursPrets(data.prets ?? [], { y1: exBorne1, y2: exBorne2, y3: exBorne3 }),
   );
-  const { apportsCapital, apportsCC } = calcApportsCumulatifs(
+  const { apportsCapital: apportsCapitalBruts, apportsCC } = calcApportsCumulatifs(
     data,
     exBorne1,
     exBorne2,
     exBorne3,
   );
+  // Réductions de capital remboursées aux associés (cumul) : capital et trésorerie ↓
+  const reductions = seriesReductionsCapital(
+    data.operationsCapital ?? [], fc.calendar.dureesMois, (d) => fc.calendar.dateToSlot(d),
+  ).parExercice;
+  const apportsCapital: YearAcc = {
+    y1: apportsCapitalBruts.y1 - reductions.y1,
+    y2: apportsCapitalBruts.y2 - reductions.y1 - reductions.y2,
+    y3: apportsCapitalBruts.y3 - reductions.y1 - reductions.y2 - reductions.y3,
+  };
+  const incorporations = incorporationsCumulees(data.operationsCapital ?? []);
   const { capitalRestantDu, empruntsDebloques, remboursementsCumul } =
     calcEmpruntsPassif(data, exBorne1, exBorne2, exBorne3);
   const provisionsCumul = calcProvisionsCumul(fc);
@@ -114,7 +126,7 @@ export function buildBilanContext(
   const vncAnterieurs = cessions.filter((c) => !c.immoId).reduce((a, c) => a + c.vnc, 0);
   const capitauxOuverture: YearAcc = { y1: vncAnterieurs, y2: vncAnterieurs, y3: vncAnterieurs };
   const { capitalSocial, comptesCoursants, reportANouveau, capitauxPropres } =
-    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture);
+    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture, incorporations);
   const { encFluxNonPLCumul: encFluxHorsCessions, decFluxNonPLCumul } = calcFluxNonPLCumul(
     data,
     exBorne1,
@@ -134,10 +146,11 @@ export function buildBilanContext(
   const creditTVA: YearAcc = bfr.creditTVA;
   const creancesClients: YearAcc = bfr.creancesClients;
   const totalDettesExploitation: YearAcc = bfr.totalRessources;
+  const chargesConstateesAvance: YearAcc = bfr.chargesConstateesAvance;
   const stocksCumul: YearAcc = {
-    y1: stocks.y1 + creditTVA.y1 + creancesClients.y1,
-    y2: stocks.y2 + creditTVA.y2 + creancesClients.y2,
-    y3: stocks.y3 + creditTVA.y3 + creancesClients.y3,
+    y1: stocks.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1,
+    y2: stocks.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2,
+    y3: stocks.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3,
   };
 
   const { disponibilites, decouvert } = calcTresorerieBilan({
