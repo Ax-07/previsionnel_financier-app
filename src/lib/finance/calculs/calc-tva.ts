@@ -34,6 +34,7 @@ import {
 } from "@/lib/finance/calculs/monthly";
 import { computeTVAMonthly } from "@/lib/finance/tva-engine";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
+import { seriesAutresFlux } from "@/lib/finance/calculs/autres-flux";
 export type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 import type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 
@@ -293,6 +294,32 @@ export function calcTVA(
   }, 0);
 
   // ── Total déductible ────────────────────────────────────────────────────────
+  // ── Autres produits / charges datés (financiers, exceptionnels, gestion courante) ──
+  {
+    const slot = (d: Date) => (helpers.dateToSlot ? helpers.dateToSlot(d) : { yk: null, mi: -1 });
+    const produits = seriesAutresFlux(
+      [
+        ...(data.financiersProduits ?? []),
+        ...(data.exceptionnelsProduits ?? []),
+        ...(data.transfertsProduits ?? []),
+        ...(data.gestionCouranteProduits ?? []),
+      ],
+      nMoisCtx, slot, false,
+    );
+    const charges = seriesAutresFlux(
+      [
+        ...(data.chargesFinancieres ?? []),
+        ...(data.chargesExceptionnelles ?? []),
+        ...(data.chargesGestionCourante ?? []),
+      ],
+      nMoisCtx, slot, false,
+    );
+    for (const yk of ["y1", "y2", "y3"] as const) {
+      tvaCollectee[yk] = sumSeries(tvaCollectee[yk], produits.tva[yk]);
+      tvaDeductibleCharges[yk] = sumSeries(tvaDeductibleCharges[yk], charges.tva[yk]);
+    }
+  }
+
   const tvaDeductible: Yk3Series = {
     y1: sumSeries(sumSeries(tvaDeductibleAchats.y1, tvaDeductibleCharges.y1), tvaDeductibleImmos.y1),
     y2: sumSeries(sumSeries(tvaDeductibleAchats.y2, tvaDeductibleCharges.y2), tvaDeductibleImmos.y2),

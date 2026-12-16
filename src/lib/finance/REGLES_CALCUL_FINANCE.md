@@ -416,6 +416,22 @@ autresChargesGestion = Σ (charges gestion courante actives).montantN/N1/N2
 
 ---
 
+
+### 7.6 Autres produits et charges datés (`calculs/autres-flux.ts`)
+
+Produits financiers, exceptionnels, transferts de charges, autres produits de gestion
+courante ; charges financières hors emprunts, exceptionnelles, de gestion courante.
+Source unique `seriesAutresFlux` pour le compte de résultat, la TVA et la trésorerie :
+
+```txt
+mois     = mois de dateN / dateN1 / dateN2 s'il tombe dans l'exercice, sinon uniforme
+TVA      = montant × tauxTVA, sauf franchise ou typeTVA NON_RECUPERABLE / NON_APPLICABLE
+           (le montant saisi est alors le coût ou le produit définitif)
+           → collectée (produits) ou déductible (charges)
+trésorerie = montant TTC au même mois (pas de délai de règlement)
+lignes inactives ignorées partout
+```
+
 ## 8. Personnel
 
 **Fichier source** : `calculs/personnel.ts`, `calculs/monthly.ts`

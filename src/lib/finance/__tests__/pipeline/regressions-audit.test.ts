@@ -219,6 +219,34 @@ describe("Activités commissionnées", () => {
   });
 });
 
+// ── 2 bis. Autres produits et charges datés ──────────────────────────────────
+
+describe("Autres produits et charges datés", () => {
+  it("placés au mois de leur date au compte de résultat, montant annuel inchangé", () => {
+    const fc = buildFinCalc(
+      scenario({ chargesExceptionnelles: [ligne({ dateN: "2026-09-05" })] }),
+      DATE_DEMARRAGE,
+    );
+    expect(fc.monthlyCalc.chargesExcep.y1[8]).toBeCloseTo(5000, 2);
+    expect(fc.resExcep.y1).toBeCloseTo(-5000, 2);
+  });
+
+  it("TVA collectée sur les produits, déductible sur les charges, aucune si non récupérable", () => {
+    const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+    const sum = (s: readonly number[]) => s.reduce((a, b) => a + b, 0);
+    const fc = buildFinCalc(
+      scenario({
+        gestionCouranteProduits: [ligne({ tauxTVA: 20, typeTVA: "FACTURATION" })],
+        chargesExceptionnelles: [ligne({ tauxTVA: 20, typeTVA: "FACTURATION" })],
+        chargesGestionCourante: [ligne({ tauxTVA: 20, typeTVA: "NON_RECUPERABLE" })],
+      }),
+      DATE_DEMARRAGE,
+    );
+    expect(sum(fc.tva.tvaCollectee.y1) - sum(base.tva.tvaCollectee.y1)).toBeCloseTo(1000, 2);
+    expect(sum(fc.tva.tvaDeductibleCharges.y1) - sum(base.tva.tvaDeductibleCharges.y1)).toBeCloseTo(1000, 2);
+  });
+});
+
 // ── 3. Plan de trésorerie = bilan ────────────────────────────────────────────
 
 const PARAMS = SCENARIO_CREATION.scenario.parametres as Record<string, unknown>;
@@ -249,6 +277,26 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
   "provision": scenario({ provisions: [ligne()] }),
   "franchise de TVA": scenario({ scenario: { id: "s", parametres: { ...PARAMS, regimeTVA: "FRANCHISE" } } }),
   "TVA trimestrielle": scenario({ scenario: { id: "s", parametres: { ...PARAMS, periodiciteDeclarationTVA: "trimestriel" } } }),
+  // C2 — autres produits et charges datés
+  "produits financiers": scenario({ financiersProduits: [ligne()] }),
+  "produits exceptionnels datés avec TVA": scenario({
+    exceptionnelsProduits: [ligne({ dateN: "2026-06-10", dateN1: "2027-03-01", dateN2: "2028-11-20", tauxTVA: 20, typeTVA: "FACTURATION" })],
+  }),
+  "transferts de charges": scenario({ transfertsProduits: [ligne()] }),
+  "autres produits de gestion courante": scenario({ gestionCouranteProduits: [ligne({ tauxTVA: 20, typeTVA: "ENCAISSEMENT" })] }),
+  "charges financières hors emprunts": scenario({ chargesFinancieres: [ligne()] }),
+  "charges exceptionnelles datées avec TVA": scenario({
+    chargesExceptionnelles: [ligne({ dateN: "2026-09-05", tauxTVA: 20, typeTVA: "FACTURATION" })],
+  }),
+  "charges de gestion courante, TVA non récupérable": scenario({
+    chargesGestionCourante: [ligne({ tauxTVA: 20, typeTVA: "NON_RECUPERABLE" })],
+  }),
+  "activité désactivée": scenario({ activites: [ACTIVITE_CREATION, { ...ACTIVITE_CREATION, id: "off", actif: false }] }),
+  "charges et impôts désactivés": scenario({
+    services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
+    impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],
+    chargesExceptionnelles: [ligne({ actif: false })],
+  }),
 };
 
 describe("Cohérence plan de trésorerie = bilan", () => {
@@ -272,9 +320,6 @@ describe("Cohérence plan de trésorerie = bilan", () => {
   });
 
   // Écarts connus (rapport de vérification) — à passer en `it` une fois corrigés
-  it.todo("produits financiers, exceptionnels et de gestion courante encaissés (C2)");
-  it.todo("charges financières hors emprunt, exceptionnelles et de gestion courante décaissées (C2)");
-  it.todo("activité désactivée non encaissée (C2)");
   it.todo("créances et dettes avec saisonnalité et délai > 30 jours (I4)");
   it.todo("immobilisation à TVA non récupérable ou exonérée (I5)");
   it.todo("production immobilisée sans effet trésorerie (I6)");
