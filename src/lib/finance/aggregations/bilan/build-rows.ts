@@ -84,6 +84,7 @@ export function buildBilanRows(
     mkRow("credit_tva", "Crédit de TVA", "normal", creditTVA, { hideIfZero: true }),
     mkRow("creances_clients", "Créances clients", "normal", creancesClients, { hideIfZero: true }),
     mkRow("subventions_a_recevoir", "Subventions à recevoir", "normal", bfr.subventionsARecevoir, { hideIfZero: true }),
+    mkRow("creance_carry_back", "Créance de report en arrière des déficits (IS)", "normal", bfr.creanceCarryBack, { hideIfZero: true }),
     mkRow("charges_constatees_avance", "Charges constatées d'avance", "normal", bfr.chargesConstateesAvance, { hideIfZero: true }),
     mkRow("disponibilites", "Disponibilités (trésorerie)", "normal", disponibilites),
     mkRow("actif_circulant", "Total actif circulant", "subtotal", actifCirculant),

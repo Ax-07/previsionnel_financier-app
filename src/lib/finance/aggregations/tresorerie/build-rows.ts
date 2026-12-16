@@ -135,6 +135,7 @@ export function buildTresorerieRows(input: TresorerieRowsInput): TresorerieRow[]
     mkRow("dec-credit-bail", "Loyers de crédit-bail", "normal", dec.decCreditBail, { hideIfZero: true }),
     mkRow("dec-prets", "Prêts accordés", "normal", dec.decPrets, { hideIfZero: true }),
     mkRow("dec-reduction-capital", "Réduction de capital (remboursement aux associés)", "normal", dec.decReductionCapital, { hideIfZero: true }),
+    mkRow("dec-dividendes", "Dividendes versés", "normal", dec.decDividendes, { hideIfZero: true }),
     mkRow("dec-autres-charges", "Autres charges (financières, exceptionnelles, gestion)", "normal", dec.decAutresCharges, { hideIfZero: true }),
     mkRow("dec-divers", "Décaissements divers", "normal", dec.decDivers, { hideIfZero: true }),
     mkRow("dec-total", "Total des décaissements", "subtotal", dec.totalDec),

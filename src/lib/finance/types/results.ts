@@ -123,6 +123,16 @@ export interface FinCalcResultats {
   resExcep: YearAcc;
   ajustementNet: YearAcc;
   isParAnnee: YearAcc;
+  /** Produit de report en arrière des déficits (créance née à la clôture de l'exercice déficitaire). */
+  carryBack: YearAcc;
+  /** Part de l'IS de l'exercice réglée par la créance de report en arrière. */
+  imputationCarryBack: YearAcc;
+  /** IS restant à payer en trésorerie (IS − imputation de la créance de report en arrière). */
+  isAPayer: YearAcc;
+  /** Créance de report en arrière restant à la clôture. */
+  creanceCarryBack: YearAcc;
+  /** Dividendes versés pendant l'exercice. */
+  dividendes: YearAcc;
   resNet: YearAcc;
   /** Séries mensuelles du résultat net par exercice (IS réel, passe 2). */
   resNetSeries: MonthlyAcc;

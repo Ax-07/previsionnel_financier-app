@@ -189,7 +189,7 @@ function soldePlan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
     fc.filteredData,
     ctx,
     data.scenario.parametres?.moisPaiementSalaires ?? 1,
-    fc.isParAnnee,
+    fc.isAPayer,
     fc.tva,
   );
   let prev = 0;
@@ -698,6 +698,18 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
   }),
   "immobilisation en dégressif": scenario({ immobilisations: [immo({ modeAmortissement: "DEGRESSIF", dureeAmortissement: 5 })] }),
   "emprunt avec assurance": scenario({ emprunts: [emprunt({ tauxAssurance: 0.36 })] }),
+  // Report en arrière des déficits et dividendes
+  "déficit en Y2 reporté en arrière sur Y1": scenario({
+    chargesExceptionnelles: [ligne({ montantN: 0, montantN1: 250000, montantN2: 0, dateN1: "2027-06-15" })],
+  }),
+  "entreprise existante : déficit Y1 reporté sur l'exercice antérieur": scenario({
+    parametresIS: { ...SCENARIO_CREATION.parametresIS, beneficeAnterieur: 80000 },
+    chargesExceptionnelles: [ligne({ montantN: 250000, montantN1: 0, montantN2: 0, dateN: "2026-06-15" })],
+  }),
+  "dividendes versés": scenario({
+    dividendes: [{ id: "d", libelle: "Dividendes", hypothese: "COMMUNE", actif: true, type: "DIVIDENDE",
+      dateN: null, montantN: 0, dateN1: "2027-06-30", montantN1: 10000, dateN2: null, montantN2: 8000 }],
+  }),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],

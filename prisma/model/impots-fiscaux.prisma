@@ -59,6 +59,12 @@ model ParametresIS {
   modaliteAcomptesN2      ModaliteAcomptes @default(CALCUL)
   montantAcomptesManuelN2 Decimal?         @db.Decimal(15, 2)
 
+  // ── Report en arrière des déficits (CGI art. 220 quinquies) ──────────────
+  /// Option : imputer le déficit sur le bénéfice de l'exercice précédent (créance sur l'État)
+  carryBackEnabled       Boolean @default(true)
+  /// Bénéfice imposable non distribué de l'exercice précédant le prévisionnel (entreprise existante)
+  beneficeAnterieur      Decimal @default(0) @db.Decimal(15, 2)
+
   // ── Règlement IS ─────────────────────────────────────────────────────────
   plancherDispense       Decimal @default(3000) @db.Decimal(15, 2)
   delaiSoldeJours        Int     @default(105)

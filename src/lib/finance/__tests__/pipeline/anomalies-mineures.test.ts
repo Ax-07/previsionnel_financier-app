@@ -13,7 +13,7 @@ import {
   grilleExercices,
   planAmortMensuel,
 } from "@/lib/finance/calculs/amortissements";
-import { calcISParAnnee } from "@/lib/finance/calculs/is";
+import { calcISDetail, calcISParAnnee } from "@/lib/finance/calculs/is";
 import { calculerEcheancier } from "@/lib/calcul/echeancier";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { DATE_DEMARRAGE, SCENARIO_CREATION } from "../fixtures/scenario-creation";
@@ -263,5 +263,57 @@ describe("Tableau du BFR", () => {
     expect(besoins.reduce((a, k) => a + val(k), 0)).toBeCloseTo(val("total_besoins"), 2);
     expect(val("subventions_a_recevoir")).toBeCloseTo(3000, 2);
     expect(val("creances_clients")).toBeGreaterThan(0);
+  });
+});
+
+// ── Report en arrière des déficits (CGI art. 220 quinquies) ──────────────────
+
+describe("Report en arrière des déficits", () => {
+  const z = { y1: 0, y2: 0, y3: 0 };
+  const res = { y1: 100_000, y2: -60_000, y3: 50_000 };
+
+  it("créance = IS payé sur le bénéfice précédent, d'abord sur la part à 25 %", () => {
+    const d = calcISDetail(res, z, z, null, true);
+    expect(d.is.y1).toBeCloseTo(42_500 * 0.15 + 57_500 * 0.25, 2); // 20 750
+    expect(d.carryBack.y2).toBeCloseTo(57_500 * 0.25 + 2_500 * 0.15, 2); // 14 750
+    // Y3 : IS 8 250 réglé par la créance, aucun déficit reporté en avant
+    expect(d.is.y3).toBeCloseTo(42_500 * 0.15 + 7_500 * 0.25, 2);
+    expect(d.imputationCarryBack.y3).toBeCloseTo(d.is.y3, 2);
+    expect(d.isAPayer.y3).toBe(0);
+    expect(d.creanceCarryBack.y3).toBeCloseTo(14_750 - 8_250, 2);
+  });
+
+  it("bénéfice distribué exclu du bénéfice d'imputation", () => {
+    const d = calcISDetail(res, z, z, null, true, undefined, { y1: 40_000, y2: 0, y3: 0 });
+    expect(d.carryBack.y2).toBeCloseTo(57_500 * 0.6 * 0.25 + 42_500 * 0.6 * 0.15, 2);
+  });
+
+  it("option désactivée : déficit reporté en avant", () => {
+    const params = { carryBackEnabled: false } as unknown as Parameters<typeof calcISDetail>[3];
+    const d = calcISDetail(res, z, z, params, true);
+    expect(d.carryBack.y2).toBe(0);
+    expect(d.is.y3).toBe(0); // 50 000 − 60 000 de déficit
+  });
+
+  it("entreprise existante : 1er exercice déficitaire reporté sur le bénéfice antérieur saisi", () => {
+    const params = { beneficeAnterieur: 30_000 } as unknown as Parameters<typeof calcISDetail>[3];
+    const d = calcISDetail({ y1: -50_000, y2: 40_000, y3: 0 }, z, z, params, true);
+    expect(d.carryBack.y1).toBeCloseTo(30_000 * 0.15, 2);
+    // 20 000 de déficit restant reporté en avant sur Y2
+    expect(d.is.y2).toBeCloseTo(20_000 * 0.15, 2);
+  });
+
+  it("dans les états : produit au compte de résultat, créance au bilan", () => {
+    const data = scenario({
+      chargesExceptionnelles: [{ id: "x", libelle: "Sinistre", hypothese: "COMMUNE", actif: true,
+        montantN: 0, montantN1: 250_000, montantN2: 0, dateN1: "2027-06-15" }],
+    });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    expect(fc.carryBack.y2).toBeGreaterThan(0);
+    expect(fc.carryBack.y2).toBeLessThanOrEqual(fc.isParAnnee.y1 + 1e-6);
+    const rows = buildBilanRows(fc.filteredData, fc).rows;
+    const creance = rows.find((r) => r.key === "creance_carry_back")?.values.y2.amount ?? 0;
+    expect(creance).toBeCloseTo(fc.creanceCarryBack.y2, 2);
+    expect(fc.resNet.y2).toBeCloseTo(fc.resCourant.y2 + fc.resExcep.y2 - fc.isParAnnee.y2 + fc.carryBack.y2, 2);
   });
 });

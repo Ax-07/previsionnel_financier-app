@@ -223,6 +223,40 @@ export function TableauIS({
           </div>
 
           <div className="rounded-md border p-4 flex flex-col gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Report en arrière des déficits
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  checked={params.carryBackEnabled ?? true}
+                  onChange={(e) => onChange({ carryBackEnabled: e.target.checked })}
+                  className="mt-0.5 h-3.5 w-3.5 cursor-pointer accent-primary"
+                />
+                <span className="text-xs text-muted-foreground">
+                  Opter pour le report en arrière (CGI art. 220 quinquies) : un déficit s&apos;impute sur le
+                  bénéfice non distribué de l&apos;exercice précédent (1 M€ maximum) et crée une créance sur
+                  l&apos;État, imputée sur l&apos;IS suivant et remboursable au bout de 5 ans.
+                </span>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">
+                  Bénéfice imposable non distribué de l&apos;exercice précédant le prévisionnel (€)
+                </span>
+                <input
+                  type="text"
+                  value={formatNumber(params.beneficeAnterieur ?? 0)}
+                  disabled={params.carryBackEnabled === false}
+                  onChange={(e) => onChange({ beneficeAnterieur: numVal(e.target.value) })}
+                  className="h-8 rounded border px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                />
+                <span className="text-[11px] text-muted-foreground">Entreprise existante uniquement ; 0 pour une création.</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="rounded-md border p-4 flex flex-col gap-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Règlement</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <label className="flex flex-col gap-1">

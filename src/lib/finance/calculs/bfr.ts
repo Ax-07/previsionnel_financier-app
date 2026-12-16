@@ -92,6 +92,8 @@ export interface BfrCalcResult {
   // ── Ressources ───────────────────────────────────────────────────────────
   dettesFournisseurs: YearAcc4;
   dettesChargesExternes: YearAcc4;
+  /** Créance de report en arrière des déficits restant à imputer (actif). */
+  creanceCarryBack: YearAcc4;
   /** Subventions et aides obtenues non encore encaissées (actif). */
   subventionsARecevoir: YearAcc4;
   dettesImpots: YearAcc4;
@@ -272,7 +274,8 @@ function calcDettesPersonnelTNS(
  */
 export function calcBfr(
   data: ScenarioFinData,
-  fc: Pick<FinCalcResult, "stockFinal" | "tva" | "moisDebut" | "isParAnnee" | "exBorne1" | "exBorne2" | "exBorne3">,
+  fc: Pick<FinCalcResult, "stockFinal" | "tva" | "moisDebut" | "isParAnnee" | "exBorne1" | "exBorne2" | "exBorne3">
+    & Partial<Pick<FinCalcResult, "isAPayer" | "creanceCarryBack">>,
 ): BfrCalcResult {
   const { isIS, activites, fournitures, services, scenario } = data;
   const _exercices = data.scenario.parametres?.exercices ?? [];
@@ -508,7 +511,8 @@ export function calcBfr(
       dossierDureeProjection: data.dureeProjection,
       parametres: data.scenario.parametres,
     });
-  const planIS = planPaiementIS(fc.isParAnnee, nMoisCtx, calendrierIS.yearStarts);
+  // IS restant à payer : la part réglée par la créance de report en arrière ne se paie pas
+  const planIS = planPaiementIS(fc.isAPayer ?? fc.isParAnnee, nMoisCtx, calendrierIS.yearStarts);
   const dettesIS: YearAcc4 = { y0: 0, ...planIS.dette };
 
   // ── Créances clients (cash immobilisé en attente de paiement) ─────────────
@@ -540,6 +544,8 @@ export function calcBfr(
   const chargesConstateesAvance: YearAcc4 = { y0: 0, ...regul.cca };
   const chargesAPayer: YearAcc4 = { y0: 0, ...regul.cap };
   const produitsConstatesAvance: YearAcc4 = { y0: 0, ...regul.pca };
+  // Créance de report en arrière des déficits (sur l'État)
+  const creanceCarryBack: YearAcc4 = { y0: 0, ...(fc.creanceCarryBack ?? { y1: 0, y2: 0, y3: 0 }) };
   // Subventions et aides obtenues, encaissées après la clôture
   const subventionsARecevoir: YearAcc4 = {
     y0: 0,
@@ -551,9 +557,9 @@ export function calcBfr(
   // ── Totaux BFR ───────────────────────────────────────────────────────────
   const totalBesoins: YearAcc4 = {
     y0: stocksMatieres.y0 + creditTVA.y0,
-    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1 + subventionsARecevoir.y1,
-    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2 + subventionsARecevoir.y2,
-    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3 + subventionsARecevoir.y3,
+    y1: stocksMatieres.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1 + subventionsARecevoir.y1 + creanceCarryBack.y1,
+    y2: stocksMatieres.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2 + subventionsARecevoir.y2 + creanceCarryBack.y2,
+    y3: stocksMatieres.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3 + subventionsARecevoir.y3 + creanceCarryBack.y3,
   };
 
   const totalRessources: YearAcc4 = {
@@ -615,6 +621,7 @@ export function calcBfr(
     creditTVA,
     chargesConstateesAvance,
     subventionsARecevoir,
+    creanceCarryBack,
     chargesAPayer,
     produitsConstatesAvance,
     creancesClients,

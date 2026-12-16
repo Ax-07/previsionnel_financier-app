@@ -12,7 +12,7 @@
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import type { YearKey } from "@/lib/finance/types/series";
 import { n } from "@/lib/finance/utils";
-import type { SlotFn } from "@/lib/finance/calculs/autres-flux";
+import { serieDatee, type SlotFn } from "@/lib/finance/calculs/autres-flux";
 
 type YearAcc = Record<YearKey, number>;
 const YKS: readonly YearKey[] = ["y1", "y2", "y3"];
@@ -218,4 +218,39 @@ export function regularisations(
     }
   }
   return r;
+}
+
+// ── Dividendes ───────────────────────────────────────────────────────────────
+
+type FluxDate = ScenarioFinData["dividendes"][number];
+
+/**
+ * Dividendes versés (flux datés, montant par exercice de versement) : décaissement
+ * à la date saisie (sinon répartis sur l'exercice), prélevés sur les réserves et le
+ * report à nouveau. Le montant versé pendant l'exercice k est réputé prélevé sur le
+ * bénéfice de l'exercice k − 1 (exclu du bénéfice d'imputation du report en arrière).
+ */
+export function seriesDividendes(
+  rows: readonly FluxDate[] | null | undefined,
+  nMois: Record<YearKey, number>,
+  slot: SlotFn,
+): { series: Record<YearKey, number[]>; parExercice: YearAcc } {
+  const series: Record<YearKey, number[]> = {
+    y1: Array<number>(nMois.y1).fill(0),
+    y2: Array<number>(nMois.y2).fill(0),
+    y3: Array<number>(nMois.y3).fill(0),
+  };
+  const parExercice: YearAcc = { y1: 0, y2: 0, y3: 0 };
+  for (const r of rows ?? []) {
+    if (r.actif === false) continue;
+    const lignes = [["y1", r.dateN, r.montantN], ["y2", r.dateN1, r.montantN1], ["y3", r.dateN2, r.montantN2]] as const;
+    for (const [yk, date, montant] of lignes) {
+      const m = n(montant);
+      if (m <= 0 || nMois[yk] <= 0) continue;
+      const s = serieDatee(m, date, yk, nMois[yk], slot);
+      for (let i = 0; i < nMois[yk]; i++) series[yk][i]! += s[i] ?? 0;
+      parExercice[yk] += m;
+    }
+  }
+  return { series, parExercice };
 }

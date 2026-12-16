@@ -28,6 +28,7 @@ export function buildBfrRows(
     creditTVA,
     creancesClients,
     subventionsARecevoir,
+    creanceCarryBack,
     chargesConstateesAvance,
     chargesAPayer,
     produitsConstatesAvance,
@@ -89,6 +90,7 @@ export function buildBfrRows(
     mkRow("credit_tva", "Crédit de TVA", "", "normal", creditTVA, { hideIfZero: true }),
     mkRow("creances_clients", "Créances clients", "", "normal", creancesClients, { hideIfZero: true }),
     mkRow("subventions_a_recevoir", "Subventions à recevoir", "", "normal", subventionsARecevoir, { hideIfZero: true }),
+    mkRow("creance_carry_back", "Créance de report en arrière (IS)", "", "normal", creanceCarryBack, { hideIfZero: true }),
     mkRow("charges_constatees_avance", "Charges constatées d'avance", "", "normal", chargesConstateesAvance, { hideIfZero: true }),
     mkRow("total_besoins", "Total des besoins", "=", "subtotal", totalBesoins),
 

@@ -192,6 +192,9 @@ export function buildSigTree(
     ...(isIS
       ? [node("is", "Impôt sur les bénéfices (IS)", fc.isParAnnee, "normal", undefined, true)]
       : []),
+    ...(isIS && nonZero(fc.carryBack)
+      ? [node("carry_back", "Produit de report en arrière des déficits", fc.carryBack, "normal", undefined, true)]
+      : []),
 
     ...(nonZero(fc.resExcep)
       ? [node("res_excep", "Résultat exceptionnel", fc.resExcep, "normal", undefined, true)]
