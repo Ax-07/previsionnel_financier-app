@@ -116,6 +116,25 @@ const APPORT_NATURE = {
   dateApport: new Date("2026-01-01"), hypothese: "COMMUNE",
 };
 
+function cession(o: Record<string, unknown> = {}) {
+  return {
+    id: `c-${Math.random()}`, libelle: "Four", nature: "CORPOREL", hypothese: "COMMUNE", actif: true,
+    dateCession: new Date("2027-06-15"), prixVente: 9000, prixAchat: 0, dejaAmortie: 0, tauxTVA: 0, ...o,
+  };
+}
+
+function creditBail(o: Record<string, unknown> = {}) {
+  return {
+    id: `cb-${Math.random()}`, libelle: "Camion", hypothese: "COMMUNE", actif: true,
+    dateDebut: new Date("2026-01-01"), montantHT: 36000, taux: 0, duree: 36, periodicite: "MENSUEL",
+    dateEcheance: null, valeurResiduelle: 0, premierLoyer: 0, loyerHT: 0, tauxTVA: 20, ...o,
+  };
+}
+
+const IMMO_CEDEE = { id: "four", libelle: "Four", nature: "CORPOREL", actif: true, hypothese: "COMMUNE", montantHT: 12000,
+  dureeAmortissement: 5, dateAcquisition: new Date("2026-02-01"), modeAmortissement: "LINEAIRE",
+  tauxTVA: 20, typeTva: "RECUPERABLE", lignesAmortissement: [] };
+
 /** Scénario avec exercices de durées données (1er exercice démarrant le 1er septembre 2026). */
 function exercices(dureeY1: number, overrides: Record<string, unknown> = {}): ScenarioFinData {
   const debut = new Date("2026-09-01");
@@ -164,7 +183,7 @@ function soldePlan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
 /** Disponibilités − découvert du bilan. */
 function tresoBilan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
   const fc = buildFinCalc(data, date);
-  const bilan = buildBilanRows(data, fc);
+  const bilan = buildBilanRows(fc.filteredData, fc);
   const amt = (key: string, k: (typeof YK)[number]) =>
     bilan.rows.find((r) => r.key === key)?.values[k].amount ?? 0;
   return {
@@ -296,7 +315,7 @@ describe("Immobilisations et actifs sans décaissement", () => {
   const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
   const montantBilan = (data: ScenarioFinData, key: string) => {
     const fc = buildFinCalc(data, DATE_DEMARRAGE);
-    return buildBilanRows(data, fc).rows.find((r) => r.key === key)?.values.y1.amount ?? 0;
+    return buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === key)?.values.y1.amount ?? 0;
   };
 
   it("TVA non récupérable : amortissement calculé sur le coût TTC", () => {
@@ -355,7 +374,7 @@ describe("Impôt sur les sociétés", () => {
     const fc = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
     const { dec } = soldePlan(SCENARIO_CREATION);
     expect(dec.decIS.y1.reduce((a, b) => a + b, 0)).toBe(0);
-    const dette = buildBilanRows(SCENARIO_CREATION, fc).rows.find((r) => r.key === "dettes_is")?.values.y1.amount ?? 0;
+    const dette = buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === "dettes_is")?.values.y1.amount ?? 0;
     expect(dette).toBeCloseTo(fc.isParAnnee.y1, 2);
   });
 });
@@ -406,6 +425,74 @@ describe("Seuil de rentabilité", () => {
     const rows = calcSeuil(fc.filteredData, fc).rows;
     expect(rows.find((r) => r.key === "charges_ext_variables")?.values.y1.amount).toBeCloseTo(9000, 2);
     expect(rows.find((r) => r.key === "charges_ext")?.values.y1.amount).toBeCloseTo(0, 2);
+  });
+});
+
+// ── 2 quinquies. Cessions et crédit-bail (C1) ──────────────────────────────
+
+describe("Cessions d'immobilisations", () => {
+  const caf = (fc: ReturnType<typeof buildFinCalc>, k: (typeof YK)[number]) =>
+    fc.resNet[k] + fc.dotationsAmort[k] + fc.dotationsProvisions[k] - fc.reprises[k] - fc.produitsCession[k] + fc.vncCession[k];
+
+  it("immobilisation du prévisionnel : amortissement arrêté, VNC calculée, plus-value en exceptionnel", () => {
+    const fc = buildFinCalc(scenario({ immobilisations: [IMMO_CEDEE], cessionsImmobilisations: [cession()] }), DATE_DEMARRAGE);
+    // 12 000 € sur 60 mois = 200 €/mois ; Y1 : 11 mois, Y2 : 5 mois (janvier → mai)
+    expect(fc.dotationsAmort.y1).toBeCloseTo(2200, 2);
+    expect(fc.dotationsAmort.y2).toBeCloseTo(1000, 2);
+    expect(fc.dotationsAmort.y3).toBeCloseTo(0, 2);
+    expect(fc.vncCession.y2).toBeCloseTo(12000 - 16 * 200, 2);
+    expect(fc.resExcep.y2).toBeCloseTo(9000 - 8800, 2);
+    for (const k of YK) expect(fc.caf[k]).toBeCloseTo(caf(fc, k), 2);
+  });
+
+  it("actif antérieur : VNC = prix d'achat − amortissements déjà pratiqués, au bilan jusqu'à la cession", () => {
+    const data = scenario({ cessionsImmobilisations: [cession({ libelle: "Ancien véhicule", prixAchat: 20000, dejaAmortie: 15000, prixVente: 8000 })] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    expect(fc.resExcep.y2).toBeCloseTo(8000 - 5000, 2);
+    const rows = buildBilanRows(fc.filteredData, fc).rows;
+    const v = (key: string, k: (typeof YK)[number]) => rows.find((r) => r.key === key)?.values[k].amount ?? 0;
+    expect(v("capitaux_ouverture", "y1")).toBeCloseTo(5000, 2);
+  });
+
+  it("le résultat de cession entre dans la base de l'IS", () => {
+    const sans = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+    const avec = buildFinCalc(scenario({ cessionsImmobilisations: [cession({ libelle: "Terrain", prixAchat: 10000, prixVente: 30000 })] }), DATE_DEMARRAGE);
+    expect(avec.isParAnnee.y2 - sans.isParAnnee.y2).toBeCloseTo(20000 * 0.25, 2);
+  });
+});
+
+describe("Crédit-bail", () => {
+  it("loyers en charges externes (VA), calculés si non saisis, TVA déductible", () => {
+    const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+    const fc = buildFinCalc(scenario({ creditsBaux: [creditBail()] }), DATE_DEMARRAGE);
+    // 36 000 € sur 36 mois sans intérêts : 1 000 €/mois
+    expect(fc.creditBail.y1).toBeCloseTo(12000, 2);
+    expect(fc.valeurAjoutee.y1 - base.valeurAjoutee.y1).toBeCloseTo(-12000, 2);
+    const sum = (a: readonly number[]) => a.reduce((x, y) => x + y, 0);
+    expect(sum(fc.tva.tvaDeductibleCharges.y1) - sum(base.tva.tvaDeductibleCharges.y1)).toBeCloseTo(2400, 2);
+  });
+
+  it("loyer saisi prioritaire ; 1er loyer majoré", () => {
+    const fc = buildFinCalc(scenario({ creditsBaux: [creditBail({ loyerHT: 800, premierLoyer: 5000 })] }), DATE_DEMARRAGE);
+    expect(fc.creditBail.y1).toBeCloseTo(5000 + 11 * 800, 2);
+  });
+
+  it("levée d'option : immobilisation en fin de contrat", () => {
+    const data = scenario({ creditsBaux: [creditBail({ duree: 24, valeurResiduelle: 2000 })] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    const brut = (k: (typeof YK)[number]) =>
+      buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === "immo_corp_brute")?.values[k].amount ?? 0;
+    expect(brut("y2")).toBeCloseTo(0, 2);
+    expect(brut("y3")).toBeCloseTo(2000, 2); // option levée le 01/01/2028
+  });
+
+  it("cession d'une immobilisation du prévisionnel : sortie du bilan", () => {
+    const data = scenario({ immobilisations: [IMMO_CEDEE], cessionsImmobilisations: [cession()] });
+    const fc = buildFinCalc(data, DATE_DEMARRAGE);
+    const nette = (k: (typeof YK)[number]) =>
+      buildBilanRows(fc.filteredData, fc).rows.find((r) => r.key === "immo_corp_nette")?.values[k].amount ?? 0;
+    expect(nette("y1")).toBeCloseTo(12000 - 2200, 2);
+    expect(nette("y2")).toBeCloseTo(0, 2);
   });
 });
 
@@ -472,6 +559,15 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
     productionsImmobilisees: [{ id: "p", libelle: "Agencement réalisé en interne", hypothese: "COMMUNE", actif: true, montant: 8000, date: "2026-06-01" }],
   }),
   "apport en nature": scenario({ apports: [APPORT_NATURE] }),
+  // C1 — cessions et crédit-bail
+  "cession d'une immobilisation du prévisionnel": scenario({ immobilisations: [IMMO_CEDEE], cessionsImmobilisations: [cession()] }),
+  "cession avec TVA d'un actif antérieur": scenario({
+    cessionsImmobilisations: [cession({ libelle: "Ancien véhicule", prixAchat: 20000, dejaAmortie: 15000, prixVente: 8000, tauxTVA: 20 })],
+  }),
+  "crédit-bail, loyer calculé avec intérêts": scenario({ creditsBaux: [creditBail({ taux: 5, valeurResiduelle: 1500 })] }),
+  "crédit-bail trimestriel avec 1er loyer majoré et levée d'option": scenario({
+    creditsBaux: [creditBail({ periodicite: "TRIMESTRIEL", duree: 24, premierLoyer: 6000, taux: 4, valeurResiduelle: 2000 })],
+  }),
   // I1 à I3 — exercices courts / longs, calendrier de l'IS
   "1er exercice de 4 mois, charge trimestrielle et emprunt": exercices(4, {
     emprunts: [emprunt({ dateDéblocage: "2026-09-15" })],
@@ -493,7 +589,7 @@ describe("Cohérence plan de trésorerie = bilan", () => {
       const plan = soldePlan(data).solde;
       const { treso, equilibre } = tresoBilan(data);
       const fc = buildFinCalc(data, DATE_DEMARRAGE);
-      const pf = buildPlanFinancementRows(data, fc).rows;
+      const pf = buildPlanFinancementRows(fc.filteredData, fc).rows;
       for (const k of YK) {
         expect(equilibre[k]).toBe(true);
         expect(plan[k]).toBeCloseTo(treso[k], 0);

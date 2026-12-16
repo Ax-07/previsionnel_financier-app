@@ -254,7 +254,7 @@ export function TableauCessions({
     <div className="space-y-3">
       <SectionHeader
         title="Cessions d'immobilisations"
-        description="Ventes d'actifs — plus-value calculée automatiquement"
+        description="Pour céder une immobilisation saisie dans le prévisionnel, reprenez exactement son libellé et sa nature : son amortissement s'arrête à la cession et sa valeur nette est calculée. Sinon, indiquez le prix d'achat et les amortissements déjà pratiqués d'un actif antérieur."
         isDirty={isDirty}
         isSaving={isPending}
         onAdd={() => addCessionRow(dossierId, dateDebutExerciceN)}

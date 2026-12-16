@@ -106,6 +106,10 @@ export function buildSigTree(
           childNodes(servicesRows, "services"), true)]
       : []),
 
+    ...(nonZero(fc.creditBail)
+      ? [node("credit_bail", "Redevances de crédit-bail", fc.creditBail, "normal", undefined, true)]
+      : []),
+
     node("charges_ext", "Charges externes (Total)", fc.chargesExternes, "total", undefined,
       !nonZero(fc.chargesExternes)),
 

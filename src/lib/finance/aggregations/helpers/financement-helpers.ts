@@ -28,6 +28,7 @@ export type FinKey = YearKey4;
 import type { AmountValue } from "@/lib/finance/aggregations/helpers/shared-helpers";
 import { fluxLigneEcheancier, type LigneEcheancierFlux } from "@/lib/finance/calculs/emprunts";
 import { coutAcquisitionImmo, immosSansDecaissement } from "@/lib/finance/calculs/amortissements";
+import { resoudreCessions } from "@/lib/finance/calculs/cessions";
 
 export type FinRowValue = AmountValue;
 
@@ -273,6 +274,8 @@ export interface FinancementBaseResult {
   immoCorporellesChildren: FinRow[];
   immoFinancieresChildren: FinRow[];
   subventionsInvest: Record<FinKey, number>;
+  /** Prix de cession HT des immobilisations. */
+  cessionsImmo: Record<FinKey, number>;
   /** Total des ressources = apports + CC + emprunts + CAF + subventions. */
   totalRessources: Record<FinKey, number>;
 }
@@ -309,11 +312,17 @@ export function buildFinancementBase(
   );
   const subventionsInvest = buildSubventionsInvestData(subventions, toKey);
   const caf: Record<FinKey, number> = { y0: 0, y1: fc.caf.y1, y2: fc.caf.y2, y3: fc.caf.y3 };
+  // Cessions d'immobilisations : prix de vente HT (la CAF exclut le résultat de cession)
+  const cessionsImmo: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
+  for (const c of resoudreCessions(data, fc.calendar.dateDebut)) {
+    const k = toKey(c.date);
+    if (k) cessionsImmo[k] += c.prixVenteHT;
+  }
   const totalRessources: Record<FinKey, number> = {
-    y0: apportsCapital.y0 + apportsCC.y0 + nouveauxEmprunts.y0 + caf.y0 + subventionsInvest.y0,
-    y1: apportsCapital.y1 + apportsCC.y1 + nouveauxEmprunts.y1 + caf.y1 + subventionsInvest.y1,
-    y2: apportsCapital.y2 + apportsCC.y2 + nouveauxEmprunts.y2 + caf.y2 + subventionsInvest.y2,
-    y3: apportsCapital.y3 + apportsCC.y3 + nouveauxEmprunts.y3 + caf.y3 + subventionsInvest.y3,
+    y0: apportsCapital.y0 + apportsCC.y0 + nouveauxEmprunts.y0 + caf.y0 + subventionsInvest.y0 + cessionsImmo.y0,
+    y1: apportsCapital.y1 + apportsCC.y1 + nouveauxEmprunts.y1 + caf.y1 + subventionsInvest.y1 + cessionsImmo.y1,
+    y2: apportsCapital.y2 + apportsCC.y2 + nouveauxEmprunts.y2 + caf.y2 + subventionsInvest.y2 + cessionsImmo.y2,
+    y3: apportsCapital.y3 + apportsCC.y3 + nouveauxEmprunts.y3 + caf.y3 + subventionsInvest.y3 + cessionsImmo.y3,
   };
 
   return {
@@ -331,6 +340,7 @@ export function buildFinancementBase(
     immoCorporellesChildren,
     immoFinancieresChildren,
     subventionsInvest,
+    cessionsImmo,
     totalRessources,
   };
 }

@@ -28,6 +28,7 @@ export function buildBilanRows(
     capitalRestantDu,
     provisionsCumul,
     capitalSocial,
+    capitauxOuverture,
     comptesCoursants,
     reportANouveau,
     capitauxPropres,
@@ -90,6 +91,7 @@ export function buildBilanRows(
     mkRow("section_passif", "PASSIF", "section", zeroAcc()),
 
     mkRow("capital_social", "Capital social", "normal", capitalSocial, { hideIfZero: true }),
+    mkRow("capitaux_ouverture", "Capitaux d'ouverture (actifs antérieurs cédés)", "normal", capitauxOuverture, { hideIfZero: true }),
     mkRow("comptes_courants", "Comptes courants associés", "normal", comptesCoursants, { hideIfZero: true }),
     mkRow("report_a_nouveau", "Réserves / Report à nouveau", "normal", reportANouveau, { hideIfZero: true }),
     mkRow("resultat_exercice", "Résultat de l'exercice", "normal", fc.resNet),

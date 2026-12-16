@@ -203,3 +203,44 @@ export function calcReprises(
     y3: sumBy(rows, (r) => n(r.montantN2)),
   };
 }
+
+/**
+ * Amortissements cumulés d'une immobilisation depuis son acquisition jusqu'au mois
+ * `avantMoisAbsolu` exclu (mois absolu = année × 12 + mois 0-based), selon le même
+ * découpage mensuel que le compte de résultat. Utilisé pour la valeur nette d'une
+ * immobilisation cédée.
+ */
+export function amortCumuleAvant(immo: ImmoAmortInput, avantMoisAbsolu: number): number {
+  if (immo.modeAmortissement === "AUCUN") return 0;
+  const dur = n(immo.dureeAmortissement);
+  const montant = coutAcquisitionImmo(immo);
+  if (dur <= 0 || montant <= 0) return 0;
+  const dAcq = new Date(String(immo.dateAcquisition));
+  const acqYear = dAcq.getFullYear();
+  const acqMois = dAcq.getMonth();
+  const acqAbs = acqYear * 12 + acqMois;
+
+  if (immo.modeAmortissement !== "DEGRESSIF") {
+    const totalMonths = Math.round(dur * 12);
+    const mois = Math.min(totalMonths, Math.max(0, avantMoisAbsolu - acqAbs));
+    return (montant / totalMonths) * mois;
+  }
+
+  const facteur = facteurCoutImmo(immo);
+  let cumul = 0;
+  for (const ligne of immo.lignesAmortissement) {
+    const D = n(ligne.dotationAnnuelle) * facteur;
+    if (D === 0) continue;
+    let debut: number;
+    let nbMois: number;
+    if (ligne.annee === acqYear) { debut = acqMois; nbMois = 12 - acqMois; }
+    else if (ligne.annee >= acqYear + Math.ceil(dur)) { debut = 0; nbMois = acqMois; }
+    else { debut = 0; nbMois = 12; }
+    if (nbMois <= 0) continue;
+    for (let m = debut; m < debut + nbMois; m++) {
+      if (ligne.annee * 12 + m < avantMoisAbsolu) cumul += D / nbMois;
+    }
+  }
+  return Math.min(cumul, montant);
+}
+

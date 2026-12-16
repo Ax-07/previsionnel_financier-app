@@ -283,7 +283,7 @@ export function TableauCreditBail({
     <div className="space-y-3">
       <SectionHeader
         title="Crédit-bail / Location financière"
-        description="Contrats de leasing et locations financières"
+        description="Loyers comptés en charges externes. Durée en mois ; loyer HT calculé (montant, taux, valeur résiduelle) s'il n'est pas saisi. La valeur résiduelle devient une immobilisation à la levée d'option."
         isDirty={isDirty}
         isSaving={isPending}
         onAdd={() => addCreditRow(dossierId, dateDebutExerciceN)}
@@ -312,7 +312,7 @@ export function TableauCreditBail({
             <Th className="w-32">Date début</Th>
             <Th className="w-24">Montant HT</Th>
             <Th className="w-16">Taux %</Th>
-            <Th className="w-16">Durée</Th>
+            <Th className="w-16">Durée (mois)</Th>
             <Th className="w-28">Périodicité</Th>
             <Th className="w-32">Date échéance</Th>
             <Th className="w-24">Val. résid.</Th>

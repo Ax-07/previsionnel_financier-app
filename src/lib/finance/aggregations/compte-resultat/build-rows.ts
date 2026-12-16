@@ -170,6 +170,7 @@ export function buildCRTree(
     ...(nonZero(agg.varStockDisplay) ? [node("variation_stock", "Variation de stocks", agg.varStockDisplay, "normal", undefined, true)] : []),
     ...(nonZero(fc.fournitures) ? [node("fournitures", "Fournitures consommables", fc.fournitures, "normal", childNodes(fournituresRows, "fournitures"), true)] : []),
     ...(nonZero(fc.services) ? [node("services", "Services extérieurs", fc.services, "normal", childNodes(servicesRows, "services"), true)] : []),
+    ...(nonZero(fc.creditBail) ? [node("credit_bail", "Redevances de crédit-bail", fc.creditBail, "normal", undefined, true)] : []),
 
     node("charges_ext", "Charges externes (Total)", fc.chargesExternes, "subtotal"),
 
@@ -296,6 +297,12 @@ export function buildCRTree(
       : []),
     ...(nonZero(agg.chargesExcep)
       ? [node("charges_excep", "Charges exceptionnelles", agg.chargesExcep, "normal", childNodes(chargesExcepRows, "charges_excep"), true)]
+      : []),
+    ...(nonZero(fc.produitsCession)
+      ? [node("produits_cession", "Produits de cession d'immobilisations", fc.produitsCession, "normal", undefined, true)]
+      : []),
+    ...(nonZero(fc.vncCession)
+      ? [node("vnc_cession", "Valeur nette comptable des immobilisations cédées", fc.vncCession, "normal", undefined, true)]
       : []),
     ...(nonZero(fc.resExcep) ? [node("res_excep", "Résultat exceptionnel", fc.resExcep, "result", undefined, true)] : []),
 

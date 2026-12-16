@@ -16,7 +16,7 @@ import { HYPOTHESE_ACTIVE_DEFAULT } from "@/lib/schemas/hypothese";
 import { buildScenarioCalendar } from "./calendar";
 
 import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
-import { calcResExcep } from "@/lib/finance/calculs/resultats";
+import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
 import { calcAjustementNet, calcISParAnnee } from "@/lib/finance/calculs/is";
 import { calcTVA } from "@/lib/finance/calculs/calc-tva";
 import { calcBfr } from "@/lib/finance/calculs/bfr";
@@ -86,7 +86,11 @@ export function buildFinCalc(
     diversDecaissements: filterByHypothese(data.diversDecaissements, hypotheseActive),
     diversRemboursementsCC: filterByHypothese(data.diversRemboursementsCC, hypotheseActive),
     ajustementsFiscaux: filterByHypothese(data.ajustementsFiscaux, hypotheseActive),
+    cessionsImmobilisations: filterByHypothese(data.cessionsImmobilisations ?? [], hypotheseActive),
+    creditsBaux: filterByHypothese(data.creditsBaux ?? [], hypotheseActive),
   };
+  // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
+  d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
 
   const existingCalendar =
     typeof d.calendar?.dateToSlot === "function" ? d.calendar : null;
@@ -118,12 +122,13 @@ export function buildFinCalc(
 
   // ── IS : nécessite resCourant et resExcep calculés d'abord ────────────────
   const _capital = calcCapitalRembourse(d, toExerciceKey);
-  const _resExcep = calcResExcep(d);
   const _ajustementNet = calcAjustementNet(d);
 
   // Passe 1 : IS = 0 pour obtenir resCourant (IS dépend de RCAI → calcul après)
   const mc0: MonthlyCalcResult = buildMonthlyCalc(d, calendar.dateDebut, { y1: 0, y2: 0, y3: 0 });
   const _resCourant = monthlyToYearAcc(mc0.resCourant);
+  // Résultat exceptionnel du moteur mensuel (inclut les plus ou moins-values de cession)
+  const _resExcep = monthlyToYearAcc(mc0.resExcep);
 
   const isParAnnee = calcISParAnnee(
     _resCourant,
@@ -156,6 +161,9 @@ export function buildFinCalc(
     y3: achatsEffectues.y3 - achatsConsommes.y3,
   };
   const fournitures = sum(mc.fournitures);
+  const creditBail = sum(mc.creditBail);
+  const produitsCession = sum(mc.produitsCession);
+  const vncCession = sum(mc.vncCession);
   const services = sum(mc.services);
   const chargesExternes = sum(mc.chargesExternes);
   const subventions = sum(mc.subventions);
@@ -274,6 +282,9 @@ export function buildFinCalc(
     chargesExternes,
     fournitures,
     services,
+    creditBail,
+    produitsCession,
+    vncCession,
     subventions,
     impotsTaxes,
     chargesPersonnel,
