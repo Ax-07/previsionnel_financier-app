@@ -1414,3 +1414,32 @@ Régularisations (soldes de fin d'exercice, effet CR = variation du solde)
   Nature : PERSONNEL → charges de personnel, IMPOTS_TAXES → impôts et taxes,
            sinon charges externes. Aucun flux de trésorerie propre.
 ```
+
+## Annexe — Corrections mineures (M1 à M10)
+
+```
+Amortissements (calculs/amortissements.ts, planAmortMensuel : source unique)
+  Linéaire  : prorata en jours, convention 30 j/mois (jour d'acquisition inclus) ;
+              reliquat du 1er mois amorti le mois suivant la fin de la durée
+  Dégressif : par exercice (et non par année civile), proportionnel à la durée de
+              l'exercice ; 1er exercice au prorata des mois depuis le 1er jour du mois
+              d'acquisition ; bascule en linéaire quand VNC / durée restante > VNC × taux ;
+              durée < 3 ans → linéaire (non éligible, CGI art. 39 A)
+  Les lignes « lignesAmortissement » stockées en base ne servent plus qu'à l'affichage
+  du formulaire.
+
+Assurance emprunteur : charge externe (PCG 616), décaissée avec l'échéance
+Déficits reportables : imputation plafonnée à 1 M€ + 50 % du bénéfice excédant 1 M€
+Subventions (module Financement)
+  Investissement : capitaux propres à l'encaissement, quote-part virée au résultat
+                   (produit exceptionnel) = montant × dotations du mois / reste à
+                   amortir (toutes immobilisations) ; hors CAF, non encaissée
+  Aide au démarrage / autre : capitaux propres (« Autres aides reçues »)
+Fréquence PERSONNALISEE : même répartition au compte de résultat et en trésorerie
+Ratios : délais sur la durée réelle de l'exercice (mois × 365 / 12) ;
+         stock / achats consommés ; dettes fournisseurs TTC / achats TTC
+Stock : stock de roulement (consommation moyenne × jours / 30) constitué dès le
+        1er mois de l'exercice
+Impôts et taxes : sans date, payés chaque mois (aucune dette) ; avec une date
+        postérieure à la clôture, dette = montant de l'exercice
+```

@@ -166,6 +166,7 @@ export function buildFinCalc(
   };
   const fournitures = sum(mc.fournitures);
   const creditBail = sum(mc.creditBail);
+  const assuranceEmprunts = sum(mc.assuranceEmprunts);
   const regulCA = sum(mc.regulCA);
   const regulChargesExt = sum(mc.regulChargesExt);
   const regulPersonnel = sum(mc.regulPersonnel);
@@ -220,6 +221,7 @@ export function buildFinCalc(
   const resFin = sum(mc.resFin);
   const resCourant = sum(mc.resCourant);
   const resExcep = sum(mc.resExcep);
+  const quotePartSubventions = sum(mc.quotePartSubventions);
   const ajustementNet = _ajustementNet;
   // Passe 2 : resNet et caf incluent déjà l'IS réel (plus de correction post-hoc)
   const resNet = sum(mc.resNet);
@@ -246,7 +248,7 @@ export function buildFinCalc(
 
   // ── BFR — variation annuelle exposée dans FinCalcResult ──────────────────
   // Appel minimal : seuls stockFinal, tva, moisDebut, isParAnnee sont requis.
-  const { variationBFR } = calcBfr(d, { stockFinal, tva, moisDebut, isParAnnee });
+  const { variationBFR } = calcBfr(d, { stockFinal, tva, moisDebut, isParAnnee, exBorne1, exBorne2, exBorne3 });
 
   // ── Drill-down CAF ────────────────────────────────────────────────────────
   const dotationsParImmoAcc = mc.dotationsParImmo.map((d) => ({
@@ -292,6 +294,7 @@ export function buildFinCalc(
     fournitures,
     services,
     creditBail,
+    assuranceEmprunts,
     regulCA,
     regulChargesExt,
     regulPersonnel,
@@ -326,6 +329,7 @@ export function buildFinCalc(
     resFin,
     resCourant,
     resExcep,
+    quotePartSubventions,
     ajustementNet,
     isParAnnee,
     resNet,

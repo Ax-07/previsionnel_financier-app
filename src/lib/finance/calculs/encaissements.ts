@@ -191,7 +191,7 @@ export function calcEncaissements(
 
   // ── Cessions d'immobilisations : prix de vente TTC à la date de cession ─────
   const encCessions: Yk3 = zeroYk3(nMoisCtx);
-  for (const c of resoudreCessions(data, data.calendar?.dateDebut ?? new Date(data.dateDemarrage))) {
+  for (const c of resoudreCessions(data, data.calendar?.dateDebut ?? new Date(data.dateDemarrage), data.calendar?.dureesMois)) {
     const coef = isFranchise ? 1 : 1 + c.tauxTVA / 100;
     addToYk3(encCessions, c.date, c.prixVenteHT * coef, yearStarts);
   }

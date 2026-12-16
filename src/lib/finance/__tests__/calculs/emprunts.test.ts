@@ -2,7 +2,7 @@
  * Tests unitaires — calcInteretsEmprunts, calcCapitalRembourse, calcFraisDossier.
  *
  * Couvre :
- *   - Agrégation des intérêts + assurances par exercice fiscal
+ *   - Agrégation des intérêts (hors assurance) par exercice fiscal
  *   - Agrégation du capital remboursé par exercice fiscal
  *   - Identification des frais de dossier (moisNumero === 0)
  *   - Plusieurs emprunts
@@ -77,15 +77,15 @@ const EMPRUNT_AVEC_FRAIS = mkEmprunt("emp-2", {
 // ── calcInteretsEmprunts ──────────────────────────────────────────────────────
 
 describe("calcInteretsEmprunts", () => {
-  it("agrège intérêts + assurances des lignes en Y1", () => {
+  it("agrège les intérêts des lignes en Y1, hors assurance (charge externe)", () => {
     const res = calcInteretsEmprunts(mkData([EMPRUNT_STANDARD]), toExerciceKey);
     // Ligne M1 : 400 + 13.33 = 413.33 — Ligne M2 : 395 + 13.33 = 408.33
-    expect(res.y1).toBeCloseTo(413.33 + 408.33, 2);
+    expect(res.y1).toBeCloseTo(400 + 395, 2);
   });
 
   it("agrège les intérêts de la ligne en Y2", () => {
     const res = calcInteretsEmprunts(mkData([EMPRUNT_STANDARD]), toExerciceKey);
-    expect(res.y2).toBeCloseTo(350 + 13.33, 2);
+    expect(res.y2).toBeCloseTo(350, 2);
   });
 
   it("Y3 = 0 si aucune ligne en Y3", () => {
@@ -99,7 +99,7 @@ describe("calcInteretsEmprunts", () => {
       toExerciceKey,
     );
     // Y1 : (400+13.33) + (395+13.33) + (200+5) = 1026.99
-    expect(res.y1).toBeCloseTo(413.33 + 408.33 + 200 + 5, 2);
+    expect(res.y1).toBeCloseTo(400 + 395 + 200, 2);
   });
 
   it("retourne zéro si la liste est vide", () => {

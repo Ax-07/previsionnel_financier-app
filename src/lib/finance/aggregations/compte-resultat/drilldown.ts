@@ -171,7 +171,7 @@ export function buildDrilldownRows(data: ScenarioFinData, fc: FinCalcResult) {
   const dotIncorporel = sumDotGroup(dotParNature.INCORPOREL);
   const dotFinancier = sumDotGroup(dotParNature.FINANCIER);
 
-  // ── Charges financières : Intérêts + assurances par emprunt ───────────────
+  // ── Charges financières : intérêts par emprunt (assurance en charges externes) ───────────────
   const interetsParEmprunt = emprunts
     .filter((e) => e.lignesEcheancier.length > 0)
     .map((emprunt) => {

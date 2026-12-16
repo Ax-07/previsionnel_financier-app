@@ -277,10 +277,10 @@ export function calcDecaissements(
     for (const emprunt of emprunts) {
       for (const ligne of emprunt.lignesEcheancier) {
         const date = new Date(ligne.dateEcheance);
-        // capital + intérêts = échéance réellement payée (0 pendant un différé total)
+        // capital + intérêts + assurance = échéance réellement payée (0 pendant un différé total)
         const flux = fluxLigneEcheancier(ligne);
         addToYk3(decCapital, date, flux.capital, yearStarts);
-        addToYk3(decInterets, date, flux.interets, yearStarts);
+        addToYk3(decInterets, date, flux.interets + flux.assurance, yearStarts);
       }
       // Frais de dossier décaissés à la date de déblocage
       const frais = n(emprunt.fraisDossier ?? 0);

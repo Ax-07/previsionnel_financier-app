@@ -35,30 +35,40 @@ export function buildRatiosRows(
   const caf = fc.caf;
   const resultatNet = fc.resNet;
 
-  // ── Achats annuels bruts ──────────────────────────────────────────────────
-  const achatsRows = bfr.achatsRows;
-  const achatsConsommes: YearAcc = {
-    y1: achatsRows.reduce((s: number, r) => s + r.montantN * r.coef, 0),
-    y2: achatsRows.reduce((s: number, r) => s + r.montantN1 * r.coef, 0),
-    y3: achatsRows.reduce((s: number, r) => s + r.montantN2 * r.coef, 0),
+  // ── Bases des délais (M7) ──────────────────────────────────────────────────
+  // Jours de l'exercice (durée réelle), achats issus du moteur mensuel.
+  const jours: YearAcc = {
+    y1: (fc.calendar.dureesMois.y1 * 365) / 12,
+    y2: (fc.calendar.dureesMois.y2 * 365) / 12,
+    y3: (fc.calendar.dureesMois.y3 * 365) / 12,
   };
-  const achatsEffectuesHT: YearAcc = {
-    y1: achatsConsommes.y1 + stocks.y1,
-    y2: achatsConsommes.y2 + stocks.y2 - stocks.y1,
-    y3: achatsConsommes.y3 + stocks.y3 - stocks.y2,
+  // Les dettes fournisseurs sont TTC : on les rapporte aux achats TTC
+  // (taux de TVA moyen des achats, pondéré par les montants consommés).
+  const isFranchise = data.scenario.parametres?.regimeTVA === "FRANCHISE";
+  const tauxTVAAchats = (k: "montantN" | "montantN1" | "montantN2") => {
+    const base = bfr.achatsRows.reduce((s, r) => s + r[k] * r.coef, 0);
+    if (isFranchise || base <= 0) return 0;
+    return bfr.achatsRows.reduce((s, r) => s + r[k] * r.coef * r.tvaAchats, 0) / base / 100;
+  };
+  const achatsTTC: YearAcc = {
+    y1: fc.achatsEffectues.y1 * (1 + tauxTVAAchats("montantN")),
+    y2: fc.achatsEffectues.y2 * (1 + tauxTVAAchats("montantN1")),
+    y3: fc.achatsEffectues.y3 * (1 + tauxTVAAchats("montantN2")),
   };
 
   const rows = [
     // ── Rotation ─────────────────────────────────────────────────────────────
+    // Stock de fin d'exercice / achats consommés (HT)
     mkRow("delai_stocks", "Délai des stocks de matières", "jours", 1, {
-      y1: safeDiv(stocks.y1 * 365, achatsEffectuesHT.y1),
-      y2: safeDiv(stocks.y2 * 365, achatsEffectuesHT.y2),
-      y3: safeDiv(stocks.y3 * 365, achatsEffectuesHT.y3),
+      y1: safeDiv(stocks.y1 * jours.y1, fc.achatsConsommes.y1),
+      y2: safeDiv(stocks.y2 * jours.y2, fc.achatsConsommes.y2),
+      y3: safeDiv(stocks.y3 * jours.y3, fc.achatsConsommes.y3),
     }),
+    // Dettes fournisseurs TTC / achats effectués TTC
     mkRow("delai_fournisseurs", "Délai des dettes fournisseurs", "jours", 1, {
-      y1: safeDiv(bfr.dettesFournisseurs.y1 * 365, achatsEffectuesHT.y1),
-      y2: safeDiv(bfr.dettesFournisseurs.y2 * 365, achatsEffectuesHT.y2),
-      y3: safeDiv(bfr.dettesFournisseurs.y3 * 365, achatsEffectuesHT.y3),
+      y1: safeDiv(bfr.dettesFournisseurs.y1 * jours.y1, achatsTTC.y1),
+      y2: safeDiv(bfr.dettesFournisseurs.y2 * jours.y2, achatsTTC.y2),
+      y3: safeDiv(bfr.dettesFournisseurs.y3 * jours.y3, achatsTTC.y3),
     }),
     // ── Structure financière ──────────────────────────────────────────────────
     mkRow("autonomie_lt", "Autonomie financière à long terme", "%", 1, {

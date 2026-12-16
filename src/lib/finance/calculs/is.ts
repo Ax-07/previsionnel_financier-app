@@ -20,6 +20,9 @@ export function calcAjustementNet(
   return acc;
 }
 
+/** CGI art. 209 I : fraction du bénéfice sur laquelle le déficit s'impute sans limite. */
+export const PLAFOND_IMPUTATION_DEFICIT = 1_000_000;
+
 // ── Impôt sur les Sociétés ────────────────────────────────────────────────────
 
 /**
@@ -29,7 +32,8 @@ export function calcAjustementNet(
  *
  * - Plafond du taux réduit ajusté à la durée de l'exercice (CGI art. 219 I-b) :
  *   plafond × durée / 12.
- * - Déficit reporté en avant (CGI art. 209 I).
+ * - Déficit reporté en avant (CGI art. 209 I), imputable dans la limite de
+ *   1 M€ majoré de 50 % du bénéfice excédant 1 M€ ; le surplus reste reportable.
  * - Crédit d'impôt imputé sur l'IS ; la part non imputée (exercice déficitaire ou IS
  *   insuffisant) est reportée sur les exercices suivants.
  *
@@ -55,11 +59,20 @@ export function calcISParAnnee(
   };
 
   const out: YearAcc = { y1: 0, y2: 0, y3: 0 };
-  let deficitReporte = 0; // ≤ 0
+  let deficitStock = 0; // ≥ 0 : déficits reportables restant à imputer
   let creditReporte = 0; // ≥ 0
   for (const yk of ["y1", "y2", "y3"] as const) {
     const q = params[yk];
-    const base = resCourant[yk] + resExcep[yk] + ajustementNet[yk] + deficitReporte;
+    const resultatFiscal = resCourant[yk] + resExcep[yk] + ajustementNet[yk];
+    let base = resultatFiscal;
+    if (resultatFiscal > 0) {
+      const limite = PLAFOND_IMPUTATION_DEFICIT + 0.5 * Math.max(0, resultatFiscal - PLAFOND_IMPUTATION_DEFICIT);
+      const impute = Math.min(deficitStock, limite);
+      base = resultatFiscal - impute;
+      deficitStock -= impute;
+    } else {
+      deficitStock += -resultatFiscal;
+    }
     const duree = dureesMois[yk] > 0 ? dureesMois[yk] : 12;
     const plafond = (n(q.plafond ?? 42500) * duree) / 12;
     const isBrut = calcIS(base, plafond, n(q.reduit ?? 15), n(q.normal ?? 25), 0, n(q.contrib ?? 0));
@@ -67,7 +80,6 @@ export function calcISParAnnee(
     const impute = Math.min(isBrut, creditDispo);
     out[yk] = isBrut - impute;
     creditReporte = creditDispo - impute;
-    deficitReporte = Math.min(0, base);
   }
   return out;
 }
