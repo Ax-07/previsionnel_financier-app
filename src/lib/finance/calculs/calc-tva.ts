@@ -35,6 +35,8 @@ import {
 import { computeTVAMonthly } from "@/lib/finance/tva-engine";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 import { seriesAutresFlux } from "@/lib/finance/calculs/autres-flux";
+import { seriesCreditBail } from "@/lib/finance/calculs/credit-bail";
+import { resoudreCessions } from "@/lib/finance/calculs/cessions";
 export type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 import type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 
@@ -314,9 +316,19 @@ export function calcTVA(
       ],
       nMoisCtx, slot, false,
     );
+    // Crédit-bail : TVA déductible sur les loyers
+    const creditBail = seriesCreditBail(data.creditsBaux ?? [], nMoisCtx, slot, false);
     for (const yk of ["y1", "y2", "y3"] as const) {
       tvaCollectee[yk] = sumSeries(tvaCollectee[yk], produits.tva[yk]);
-      tvaDeductibleCharges[yk] = sumSeries(tvaDeductibleCharges[yk], charges.tva[yk]);
+      tvaDeductibleCharges[yk] = sumSeries(tvaDeductibleCharges[yk], sumSeries(charges.tva[yk], creditBail.tva[yk]));
+    }
+    // Cessions : TVA collectée sur le prix de vente (si un taux est saisi)
+    for (const c of resoudreCessions(data, data.calendar?.dateDebut ?? new Date(data.dateDemarrage))) {
+      const r = slot(c.date);
+      if (!r.yk || r.mi < 0 || r.mi >= nMoisCtx[r.yk]) continue;
+      const serie = [...tvaCollectee[r.yk]];
+      serie[r.mi] = (serie[r.mi] ?? 0) + c.prixVenteHT * (c.tauxTVA / 100);
+      tvaCollectee[r.yk] = serie;
     }
   }
 

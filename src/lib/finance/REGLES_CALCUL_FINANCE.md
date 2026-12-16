@@ -1359,3 +1359,33 @@ de l'exercice que le décalage `shiftSeriesWeighted` reporte après la clôture.
 Identique au plan de trésorerie, donc exact quelle que soit la saisonnalité
 (remplace l'ancienne règle « dernier mois × délai »).
 
+## Annexe — Cessions et crédit-bail
+
+### Cessions d'immobilisations (`calculs/cessions.ts`)
+
+```txt
+Rapprochement : même libellé (casse et accents ignorés) et même nature qu'une
+immobilisation acquise pendant le prévisionnel, avant la date de cession.
+  rapprochée : amortissement arrêté au mois de cession ;
+               VNC = coût d'acquisition − amortissements jusqu'à la cession ;
+               sortie du brut et des amortissements au bilan dès l'exercice de cession
+  sinon      : actif antérieur ; VNC = prix d'achat − amortissements déjà pratiqués ;
+               au bilan jusqu'à la cession, contrepartie « capitaux d'ouverture »
+Produit exceptionnel = prix de vente HT ; charge exceptionnelle = VNC
+CAF = … − produits de cession + VNC ; prix de vente HT = ressource (plan de financement)
+Trésorerie : prix TTC à la date de cession ; TVA collectée si un taux est saisi
+Base IS : inclut le résultat de cession
+```
+
+### Crédit-bail (`calculs/credit-bail.ts`)
+
+```txt
+Échéances : durée (mois) / périodicité, terme à échoir, 1re à la date de début ;
+            « 1er loyer » saisi = 1re échéance (majorée)
+Loyer HT : saisi, sinon annuité du montant financé (montant − 1er loyer) au taux saisi,
+           valeur résiduelle actualisée déduite
+Loyers : charges externes (VA), TVA déductible, payés TTC à chaque échéance
+Levée d'option : valeur résiduelle = immobilisation corporelle (non amortie) en fin de
+                 contrat, payée TTC
+```
+

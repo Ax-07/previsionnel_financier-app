@@ -14,6 +14,7 @@
  * @module aggregations/bilan/context
  */
 
+import { resoudreCessions } from "@/lib/finance/calculs/cessions";
 import type { FinCalcResult } from "@/lib/finance/calculs";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { calcBfr } from "@/lib/finance/calculs/bfr";
@@ -47,6 +48,8 @@ export interface BilanContext {
   remboursementsCumul: YearAcc;
   provisionsCumul: YearAcc;
   capitalSocial: YearAcc;
+  /** Valeur nette des actifs antérieurs au prévisionnel cédés pendant la projection. */
+  capitauxOuverture: YearAcc;
   comptesCoursants: YearAcc;
   reportANouveau: YearAcc;
   capitauxPropres: YearAcc;
@@ -87,6 +90,7 @@ export function buildBilanContext(
   const { anneeDebut, moisDebut, exBorne1, exBorne2, exBorne3 } = fc;
 
   const bfr = calcBfr(data, fc);
+  const cessions = resoudreCessions(data, fc.calendar.dateDebut);
   const immos = calcImmosBilan(
     data,
     anneeDebut,
@@ -95,6 +99,7 @@ export function buildBilanContext(
     exBorne2,
     exBorne3,
     fc.dotationsParImmoAcc,
+    cessions,
   );
   const { apportsCapital, apportsCC } = calcApportsCumulatifs(
     data,
@@ -105,14 +110,25 @@ export function buildBilanContext(
   const { capitalRestantDu, empruntsDebloques, remboursementsCumul } =
     calcEmpruntsPassif(data, exBorne1, exBorne2, exBorne3);
   const provisionsCumul = calcProvisionsCumul(fc);
+  // Actifs antérieurs au prévisionnel cédés : capitaux d'ouverture = leur VNC
+  const vncAnterieurs = cessions.filter((c) => !c.immoId).reduce((a, c) => a + c.vnc, 0);
+  const capitauxOuverture: YearAcc = { y1: vncAnterieurs, y2: vncAnterieurs, y3: vncAnterieurs };
   const { capitalSocial, comptesCoursants, reportANouveau, capitauxPropres } =
-    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet);
-  const { encFluxNonPLCumul, decFluxNonPLCumul } = calcFluxNonPLCumul(
+    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture);
+  const { encFluxNonPLCumul: encFluxHorsCessions, decFluxNonPLCumul } = calcFluxNonPLCumul(
     data,
     exBorne1,
     exBorne2,
     exBorne3,
   );
+
+  // Prix de cession HT : ressource hors CAF (la TVA collectée transite par le BFR)
+  const encFluxNonPLCumul: YearAcc = { ...encFluxHorsCessions };
+  for (const c of cessions) {
+    if (c.date < exBorne1) encFluxNonPLCumul.y1 += c.prixVenteHT;
+    if (c.date < exBorne2) encFluxNonPLCumul.y2 += c.prixVenteHT;
+    if (c.date < exBorne3) encFluxNonPLCumul.y3 += c.prixVenteHT;
+  }
 
   const stocks: YearAcc = bfr.stocksMatieres;
   const creditTVA: YearAcc = bfr.creditTVA;
@@ -163,6 +179,7 @@ export function buildBilanContext(
     remboursementsCumul,
     provisionsCumul,
     capitalSocial,
+    capitauxOuverture,
     comptesCoursants,
     reportANouveau,
     capitauxPropres,

@@ -23,6 +23,8 @@ import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { commissionHT } from "@/lib/finance/calculs/ca";
 import { coutAcquisitionImmo, facteurCoutImmo } from "@/lib/finance/calculs/amortissements";
 import { seriesAutresFlux, type AutreFluxRow } from "@/lib/finance/calculs/autres-flux";
+import { seriesCreditBail } from "@/lib/finance/calculs/credit-bail";
+import { moisCessionParImmo, resoudreCessions } from "@/lib/finance/calculs/cessions";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -252,6 +254,8 @@ export interface MonthlyCalcResult {
   fournitures: MonthlyAcc;
   services: MonthlyAcc;
   chargesExternes: MonthlyAcc;
+  /** Redevances de crédit-bail HT (incluses dans chargesExternes). */
+  creditBail: MonthlyAcc;
   impotsTaxes: MonthlyAcc;
 
   // ── Personnel ─────────────────────────────────────────────────────────────
@@ -301,6 +305,10 @@ export interface MonthlyCalcResult {
   resCourant: MonthlyAcc;
   produitsExcep: MonthlyAcc;
   chargesExcep: MonthlyAcc;
+  /** Prix de cession HT (inclus dans produitsExcep). */
+  produitsCession: MonthlyAcc;
+  /** VNC des immobilisations cédées (incluse dans chargesExcep). */
+  vncCession: MonthlyAcc;
   resExcep: MonthlyAcc;
 
   // ── IS (réparti uniformément depuis le calcul annuel) ─────────────────────
@@ -601,10 +609,14 @@ export function buildMonthlyCalc(
 
   const fournituresAcc = chargesExplSeries(data.fournitures);
   const servicesAcc = chargesExplSeries(data.services);
+  // Redevances de crédit-bail (charges externes, au mois de chaque échéance)
+  const creditBailAcc = seriesCreditBail(
+    data.creditsBaux ?? [], nMoisCtx, (d) => calendar.dateToSlot(d), false,
+  ).ht as MonthlyAcc;
   const chargesExternesAcc: MonthlyAcc = {
-    y1: sumSeries(fournituresAcc.y1, servicesAcc.y1),
-    y2: sumSeries(fournituresAcc.y2, servicesAcc.y2),
-    y3: sumSeries(fournituresAcc.y3, servicesAcc.y3),
+    y1: sumSeries(sumSeries(fournituresAcc.y1, servicesAcc.y1), creditBailAcc.y1),
+    y2: sumSeries(sumSeries(fournituresAcc.y2, servicesAcc.y2), creditBailAcc.y2),
+    y3: sumSeries(sumSeries(fournituresAcc.y3, servicesAcc.y3), creditBailAcc.y3),
   };
   const impotsTaxesAcc = chargesExplSeries(data.impotsTaxes);
 
@@ -701,6 +713,18 @@ export function buildMonthlyCalc(
     chargesPersonnelAcc,
   } = buildMonthlyPersonnel();
 
+  // ── Cessions d'immobilisations ────────────────────────────────────────────
+  const cessions = resoudreCessions(data, calendar.dateDebut);
+  const moisCessionImmo = moisCessionParImmo(cessions);
+  const produitsCessionAcc = emptyAcc();
+  const vncCessionAcc = emptyAcc();
+  for (const c of cessions) {
+    const { yk, mi } = calendar.dateToSlot(c.date);
+    if (!yk || mi < 0 || mi >= nMoisCtx[yk]) continue;
+    produitsCessionAcc[yk][mi]! += c.prixVenteHT;
+    vncCessionAcc[yk][mi]! += c.vnc;
+  }
+
   // ── Production immobilisée (production de l'exercice → entre dans la VA) ──
   function buildMonthlyProdImmo(): MonthlyAcc {
     const prodImmoAcc = emptyAcc();
@@ -759,6 +783,8 @@ export function buildMonthlyCalc(
 
   for (const immo of data.immobilisations) {
     if (immo.actif === false) continue;
+    // Immobilisation cédée : plus d'amortissement à partir du mois de cession
+    const finCession = moisCessionImmo.get(immo.id) ?? Number.POSITIVE_INFINITY;
     // Mode AUCUN → pas d'amortissement quelles que soient durée et montant
     if (immo.modeAmortissement === "AUCUN") continue;
     const dur    = n(immo.dureeAmortissement);
@@ -788,7 +814,7 @@ export function buildMonthlyCalc(
         const exStart = exStarts[e]!;
         const exEnd   = exStart + exNMoisArr[e]!;
         const ovStart = Math.max(acqAbsMonth, exStart);
-        const ovEnd   = Math.min(acqAbsMonth + totalMonths, exEnd);
+        const ovEnd   = Math.min(acqAbsMonth + totalMonths, exEnd, finCession);
         if (ovStart >= ovEnd) continue;
         const yk = (["y1", "y2", "y3"] as YearKey[])[e]!;
         for (let absMonth = ovStart; absMonth < ovEnd; absMonth++) {
@@ -822,6 +848,7 @@ export function buildMonthlyCalc(
         const dotMois = D / nbMois;
         for (let m = moisCivilDebut; m < moisCivilDebut + nbMois; m++) {
           const absMonth = ligne.annee * 12 + m;
+          if (absMonth >= finCession) continue;
           for (let e = 0; e < 3; e++) {
             const exStart = exStarts[e]!;
             if (absMonth >= exStart && absMonth < exStart + exNMoisArr[e]!) {
@@ -931,8 +958,18 @@ export function buildMonthlyCalc(
       y2: resExplAcc.y2.map((v, i) => v + (resFinAcc.y2[i] ?? 0)),
       y3: resExplAcc.y3.map((v, i) => v + (resFinAcc.y3[i] ?? 0)),
     };
-    const produitsExcepAcc = autresFluxHT(data.exceptionnelsProduits);
-    const chargesExcepAcc = autresFluxHT(data.chargesExceptionnelles);
+    const produitsExcepHorsCession = autresFluxHT(data.exceptionnelsProduits);
+    const produitsExcepAcc: MonthlyAcc = {
+      y1: sumSeries(produitsExcepHorsCession.y1, produitsCessionAcc.y1),
+      y2: sumSeries(produitsExcepHorsCession.y2, produitsCessionAcc.y2),
+      y3: sumSeries(produitsExcepHorsCession.y3, produitsCessionAcc.y3),
+    };
+    const chargesExcepHorsCession = autresFluxHT(data.chargesExceptionnelles);
+    const chargesExcepAcc: MonthlyAcc = {
+      y1: sumSeries(chargesExcepHorsCession.y1, vncCessionAcc.y1),
+      y2: sumSeries(chargesExcepHorsCession.y2, vncCessionAcc.y2),
+      y3: sumSeries(chargesExcepHorsCession.y3, vncCessionAcc.y3),
+    };
     const resExcepAcc: MonthlyAcc = {
       y1: produitsExcepAcc.y1.map((v, i) => v - (chargesExcepAcc.y1[i] ?? 0)),
       y2: produitsExcepAcc.y2.map((v, i) => v - (chargesExcepAcc.y2[i] ?? 0)),
@@ -959,7 +996,10 @@ export function buildMonthlyCalc(
           (resNetAcc[yk][i] ?? 0) +
           (dotationsAmortAcc[yk][i] ?? 0) +
           (dotationsProvisionsAcc[yk][i] ?? 0) -
-          (reprisesAcc[yk][i] ?? 0);
+          (reprisesAcc[yk][i] ?? 0) -
+          // CAF hors cessions : − produits de cession + VNC des éléments cédés
+          (produitsCessionAcc[yk][i] ?? 0) +
+          (vncCessionAcc[yk][i] ?? 0);
       }
     }
     return {
@@ -999,6 +1039,7 @@ export function buildMonthlyCalc(
     services: servicesAcc,
     chargesExternes: chargesExternesAcc,
     chargesExtTotal: chargesExternesAcc,
+    creditBail: creditBailAcc,
     impotsTaxes: impotsTaxesAcc,
     salairesBruts: salairesBrutsAcc,
     chargesPatronales: chargesPatronalesAcc,
@@ -1030,6 +1071,8 @@ export function buildMonthlyCalc(
     produitsExcep: produitsExcepAcc,
     chargesExcep: chargesExcepAcc,
     resExcep: resExcepAcc,
+    produitsCession: produitsCessionAcc,
+    vncCession: vncCessionAcc,
     isParAnnee,
     isSeries,
     resNet: resNetAcc,

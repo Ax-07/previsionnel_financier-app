@@ -55,6 +55,12 @@ export interface FinCalcActivite {
 export interface FinCalcCharges {
   chargesExternes: YearAcc;
   fournitures: YearAcc;
+  /** Redevances de crédit-bail HT (charges externes). */
+  creditBail: YearAcc;
+  /** Prix de cession HT des immobilisations (produits exceptionnels). */
+  produitsCession: YearAcc;
+  /** Valeur nette comptable des immobilisations cédées (charges exceptionnelles). */
+  vncCession: YearAcc;
   services: YearAcc;
   subventions: YearAcc;
   impotsTaxes: YearAcc;

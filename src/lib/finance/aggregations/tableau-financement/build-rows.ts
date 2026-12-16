@@ -33,6 +33,7 @@ export function buildTableauFinancementRows(
     immoCorporellesChildren,
     immoFinancieresChildren,
     subventionsInvest,
+    cessionsImmo,
     totalRessources,
   } = base;
 
@@ -63,6 +64,7 @@ export function buildTableauFinancementRows(
     mkFinRow("apports_cc", "Apports en comptes courants", "+", "normal", apportsCC, true),
     mkFinRow("nouveaux_emprunts", "Souscription d'emprunts", "+", "normal", nouveauxEmprunts, true),
     mkFinRow("subventions_invest", "Subventions d'investissement", "+", "normal", subventionsInvest, true),
+    mkFinRow("cessions_immo", "Cessions d'immobilisations", "+", "normal", cessionsImmo, true),
     mkFinRow("caf", "Capacité d'autofinancement (CAF)", "+", "normal", caf, true),
     mkFinRow("total_ressources", "Total des ressources", "=", "highlight", totalRessources),
     mkFinRow("section_emplois", "EMPLOIS", "", "section", { y0: 0, y1: 0, y2: 0, y3: 0 }),

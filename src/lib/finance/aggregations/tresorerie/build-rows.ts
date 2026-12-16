@@ -35,6 +35,7 @@ export function buildTresorerieRows(input: TresorerieRowsInput): TresorerieRow[]
     mkRow("enc-subv-expl", "Subventions d'exploitation", "normal", enc.encSubvExpl, { hideIfZero: true }),
     mkRow("enc-subv-invest", "Subventions et aides", "normal", enc.encSubvInvest, { hideIfZero: true }),
     mkRow("enc-autres-produits", "Autres produits (financiers, exceptionnels, gestion)", "normal", enc.encAutresProduits, { hideIfZero: true }),
+    mkRow("enc-cessions", "Cessions d'immobilisations", "normal", enc.encCessions, { hideIfZero: true }),
     mkRow("enc-divers", "Encaissements divers", "normal", enc.encDivers, { hideIfZero: true }),
     mkRow("enc-total", "Total des encaissements", "subtotal", enc.totalEnc),
 
@@ -130,6 +131,7 @@ export function buildTresorerieRows(input: TresorerieRowsInput): TresorerieRow[]
       ],
     }),
     mkRow("dec-is", "Impôt sur les sociétés", "normal", dec.decIS, { hideIfZero: true }),
+    mkRow("dec-credit-bail", "Loyers de crédit-bail", "normal", dec.decCreditBail, { hideIfZero: true }),
     mkRow("dec-autres-charges", "Autres charges (financières, exceptionnelles, gestion)", "normal", dec.decAutresCharges, { hideIfZero: true }),
     mkRow("dec-divers", "Décaissements divers", "normal", dec.decDivers, { hideIfZero: true }),
     mkRow("dec-total", "Total des décaissements", "subtotal", dec.totalDec),

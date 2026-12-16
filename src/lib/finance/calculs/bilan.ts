@@ -1,6 +1,7 @@
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n, type YearAcc } from "@/lib/finance/utils";
 import { coutAcquisitionImmo, distribuerAmortParExercice, immosSansDecaissement } from "./amortissements";
+import type { CessionResolue } from "./cessions";
 import { fluxLigneEcheancier } from "./emprunts";
 import type { FinCalcResult } from "./index";
 
@@ -40,6 +41,7 @@ export function calcImmosBilan(
   exBorne2: Date,
   exBorne3: Date,
   dotationsParImmo?: FinCalcResult["dotationsParImmoAcc"],
+  cessions: readonly CessionResolue[] = [],
 ): ImmoBilanResult {
   const actives = data.immobilisations.filter((i) => i.actif !== false);
   const zero: YearAcc = { y1: 0, y2: 0, y3: 0 };
@@ -137,6 +139,41 @@ export function calcImmosBilan(
     y2: dotFin.y1 + dotFin.y2,
     y3: dotFin.y1 + dotFin.y2 + dotFin.y3,
   };
+
+  // ── Cessions ───────────────────────────────────────────────────────────────
+  // Immobilisation du prévisionnel cédée : sortie de la valeur brute et des
+  // amortissements à partir de l'exercice de cession.
+  // Actif antérieur au prévisionnel : présent (brut − amortissements déjà pratiqués)
+  // jusqu'à sa cession, en contrepartie des capitaux d'ouverture.
+  const bornes = { y1: exBorne1, y2: exBorne2, y3: exBorne3 } as const;
+  const pick = (nature: string, brut: boolean) =>
+    nature === "INCORPOREL"
+      ? brut ? immoBruteIncorp : amortCumulIncorp
+      : nature === "FINANCIER"
+        ? brut ? immoBruteFin : amortCumulFin
+        : brut ? immoBruteCorp : amortCumulCorp;
+  for (const c of cessions) {
+    if (c.immoId) {
+      const immo = actives.find((i) => i.id === c.immoId);
+      if (!immo) continue;
+      const dots = dotationsParImmo?.find((d) => d.immo.id === c.immoId)?.values ?? { y1: 0, y2: 0, y3: 0 };
+      let cumul = 0;
+      for (const k of ["y1", "y2", "y3"] as const) {
+        cumul += dots[k];
+        if (c.date < bornes[k]) {
+          pick(immo.nature, true)[k] -= coutAcquisitionImmo(immo);
+          pick(immo.nature, false)[k] -= cumul;
+        }
+      }
+    } else {
+      for (const k of ["y1", "y2", "y3"] as const) {
+        if (c.date >= bornes[k]) {
+          pick(c.nature, true)[k] += c.brutAnterieur;
+          pick(c.nature, false)[k] += c.amortAnterieur;
+        }
+      }
+    }
+  }
 
   const immoNetteIncorp: YearAcc = {
     y1: immoBruteIncorp.y1 - amortCumulIncorp.y1,
@@ -370,6 +407,7 @@ export function calcProvisionsCumul(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export interface CapitauxPropresResult {
+  capitauxOuverture: YearAcc;
   capitalSocial: YearAcc;
   comptesCoursants: YearAcc;
   /** Cumul des résultats des exercices antérieurs (report à nouveau). */
@@ -385,6 +423,8 @@ export function calcCapitauxPropres(
   apportsCapital: YearAcc,
   apportsCC: YearAcc,
   resultatNet: YearAcc,
+  /** Valeur nette des actifs antérieurs au prévisionnel (cédés pendant la projection). */
+  capitauxOuverture: YearAcc = { y1: 0, y2: 0, y3: 0 },
 ): CapitauxPropresResult {
   const reportANouveau: YearAcc = {
     y1: 0,
@@ -393,12 +433,13 @@ export function calcCapitauxPropres(
   };
 
   const capitauxPropres: YearAcc = {
-    y1: apportsCapital.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1,
-    y2: apportsCapital.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2,
-    y3: apportsCapital.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3,
+    y1: apportsCapital.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1 + capitauxOuverture.y1,
+    y2: apportsCapital.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2 + capitauxOuverture.y2,
+    y3: apportsCapital.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3 + capitauxOuverture.y3,
   };
 
   return {
+    capitauxOuverture,
     capitalSocial: apportsCapital,
     comptesCoursants: apportsCC,
     reportANouveau,
