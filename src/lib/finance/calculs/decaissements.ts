@@ -42,6 +42,8 @@ import type { TemporelCtx } from "@/lib/finance/calculs/encaissements";
 import { addToYk3 } from "@/lib/finance/calculs/encaissements";
 import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
+import { seriesAutresFlux } from "@/lib/finance/calculs/autres-flux";
+import { dateToSlot } from "@/lib/finance/pipeline/calendar";
 
 const DEFAULT_DUREES: Record<YearKey, number> = { y1: 12, y2: 12, y3: 12 };
 
@@ -136,6 +138,8 @@ export interface DecaissementsResult {
   decEmprunts: Yk3;
   // Achats
   decAchats: Yk3;
+  /** Charges financières hors emprunts, exceptionnelles et de gestion courante (TTC). */
+  decAutresCharges: Yk3;
   /** Reversements aux commettants (activités commissionnées) : ventes TTC − commission TTC. */
   decReversementsCommissions: Yk3;
   activitesAchatData: Array<{
@@ -187,6 +191,9 @@ export function calcDecaissements(
     immobilisations,
     activites,
     activiteCommissions,
+    chargesFinancieres,
+    chargesExceptionnelles,
+    chargesGestionCourante,
     fournitures,
     services,
     impotsTaxes,
@@ -271,7 +278,7 @@ export function calcDecaissements(
   // ── Achats TTC (avec délai fournisseur) ────────────────────────────────────
   function calcDecAchats() {
   const activitesAchatData = activites
-    .filter((act) => act.typeActivite !== "PRESTATION_SERVICES")
+    .filter((act) => act.actif !== false && act.typeActivite !== "PRESTATION_SERVICES")
     .map((act) => {
       const coef = Math.max(0, 1 - n(act.tauxMarge) / 100);
       const coefTVA = isFranchise ? 1 : 1 + n(act.tvaAchats ?? 20) / 100;
@@ -354,11 +361,11 @@ export function calcDecaissements(
 
   // ── Charges externes ───────────────────────────────────────────────────────
   function calcDecChargesExt() {
-    const fournituresData = fournitures.map((c) => ({
+    const fournituresData = fournitures.filter((c) => c.actif !== false).map((c) => ({
       charge: c,
       yk3: buildChargeExt(c, isFranchise, defaultDelaiFourn, nMoisCtx),
     }));
-    const servicesData = services.map((c) => ({
+    const servicesData = services.filter((c) => c.actif !== false).map((c) => ({
       charge: c,
       yk3: buildChargeExt(c, isFranchise, defaultDelaiFourn, nMoisCtx),
     }));
@@ -384,7 +391,7 @@ export function calcDecaissements(
   // ── Impôts et taxes ────────────────────────────────────────────────────────
   function calcDecImpotsTaxes() {
     const decImpots: Yk3 = zeroYk3(nMoisCtx);
-    for (const impot of impotsTaxes) {
+    for (const impot of impotsTaxes.filter((i) => i.actif !== false)) {
       const v1 = n(impot.montantN ?? 0);
       const v2 = n(impot.montantN1 ?? 0);
       const v3 = n(impot.montantN2 ?? 0);
@@ -622,11 +629,20 @@ export function calcDecaissements(
     else decDivers.y3 = sumSeries(decDivers.y3, uniformMonthly(n(flux.montantN2), nMoisCtx.y3));
   }
 
+  // ── Autres charges datées (financières hors emprunts, exceptionnelles, gestion courante) ──
+  // TTC, au mois de leur date (sinon uniformes) — cohérent avec le compte de résultat et la TVA.
+  const decAutresCharges: Yk3 = seriesAutresFlux(
+    [...(chargesFinancieres ?? []), ...(chargesExceptionnelles ?? []), ...(chargesGestionCourante ?? [])],
+    nMoisCtx,
+    (d) => dateToSlot(d, yearStarts),
+    isFranchise,
+  ).ttc;
+
   // ── Total décaissements ────────────────────────────────────────────────────
   const totalDec: Yk3 = {
-    y1: sumAll(decImmoTTC.y1, decEmprunts.y1, decAchats.y1, decReversementsCommissions.y1, decChargesExt.y1, decImpots.y1, decPersonnel.y1, decTVA.y1, decIS.y1, decDivers.y1),
-    y2: sumAll(decImmoTTC.y2, decEmprunts.y2, decAchats.y2, decReversementsCommissions.y2, decChargesExt.y2, decImpots.y2, decPersonnel.y2, decTVA.y2, decIS.y2, decDivers.y2),
-    y3: sumAll(decImmoTTC.y3, decEmprunts.y3, decAchats.y3, decReversementsCommissions.y3, decChargesExt.y3, decImpots.y3, decPersonnel.y3, decTVA.y3, decIS.y3, decDivers.y3),
+    y1: sumAll(decImmoTTC.y1, decEmprunts.y1, decAchats.y1, decReversementsCommissions.y1, decChargesExt.y1, decImpots.y1, decPersonnel.y1, decTVA.y1, decIS.y1, decAutresCharges.y1, decDivers.y1),
+    y2: sumAll(decImmoTTC.y2, decEmprunts.y2, decAchats.y2, decReversementsCommissions.y2, decChargesExt.y2, decImpots.y2, decPersonnel.y2, decTVA.y2, decIS.y2, decAutresCharges.y2, decDivers.y2),
+    y3: sumAll(decImmoTTC.y3, decEmprunts.y3, decAchats.y3, decReversementsCommissions.y3, decChargesExt.y3, decImpots.y3, decPersonnel.y3, decTVA.y3, decIS.y3, decAutresCharges.y3, decDivers.y3),
   };
 
   return {
@@ -660,6 +676,7 @@ export function calcDecaissements(
     decTVADeductible,
     decTVA,
     decIS,
+    decAutresCharges,
     decDivers,
     totalDec,
   };

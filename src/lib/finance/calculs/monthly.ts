@@ -21,6 +21,7 @@ import type { YearKey } from "@/lib/finance/utils";
 import { buildScenarioCalendar } from "@/lib/finance/pipeline/calendar";
 import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { commissionHT } from "@/lib/finance/calculs/ca";
+import { seriesAutresFlux, type AutreFluxRow } from "@/lib/finance/calculs/autres-flux";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -397,6 +398,11 @@ export function buildMonthlyCalc(
     const { yk, mi } = calendar.dateToSlot(dateStr);
     if (!yk || mi < 0 || mi >= nMoisCtx[yk]) return null;
     return { yk, idx: mi };
+  }
+
+  /** Autres produits / charges datés : au mois de leur date (HT), sinon uniformes. */
+  function autresFluxHT(rows: readonly AutreFluxRow[]): MonthlyAcc {
+    return seriesAutresFlux(rows, nMoisCtx, (d) => calendar.dateToSlot(d), false).ht as MonthlyAcc;
   }
 
   // ── CA ────────────────────────────────────────────────────────────────────
@@ -843,9 +849,9 @@ export function buildMonthlyCalc(
       addSeries(prodImmoAcc, "y1", uniform(m, nMoisCtx.y1));
     }
 
-    const transfertsAcc = simpleUniform(data.transfertsProduits);
-    const autresProdGestionAcc = simpleUniform(data.gestionCouranteProduits);
-    const autresChargesGestionAcc = simpleUniform(data.chargesGestionCourante);
+    const transfertsAcc = autresFluxHT(data.transfertsProduits);
+    const autresProdGestionAcc = autresFluxHT(data.gestionCouranteProduits);
+    const autresChargesGestionAcc = autresFluxHT(data.chargesGestionCourante);
 
   // ── Résultat d'exploitation ───────────────────────────────────────────────
 
@@ -879,7 +885,7 @@ export function buildMonthlyCalc(
   // ── Financier, résultats & CAF ────────────────────────────────────────────
 
   function buildMonthlyFinancierEtResultats() {
-    const produitsFinanciersAcc = simpleUniform(data.financiersProduits);
+    const produitsFinanciersAcc = autresFluxHT(data.financiersProduits);
 
     const interetsEmpruntsAcc = emptyAcc();
     for (const emprunt of data.emprunts) {
@@ -911,7 +917,7 @@ export function buildMonthlyCalc(
       }
     }
 
-    const autresChargesFinancieresAcc = simpleUniform(data.chargesFinancieres);
+    const autresChargesFinancieresAcc = autresFluxHT(data.chargesFinancieres);
     const chargesFinancieresAcc: MonthlyAcc = {
       y1: sumSeries(sumSeries(interetsEmpruntsAcc.y1, fraisDossierAcc.y1), autresChargesFinancieresAcc.y1),
       y2: sumSeries(sumSeries(interetsEmpruntsAcc.y2, fraisDossierAcc.y2), autresChargesFinancieresAcc.y2),
@@ -927,8 +933,8 @@ export function buildMonthlyCalc(
       y2: resExplAcc.y2.map((v, i) => v + (resFinAcc.y2[i] ?? 0)),
       y3: resExplAcc.y3.map((v, i) => v + (resFinAcc.y3[i] ?? 0)),
     };
-    const produitsExcepAcc = simpleUniform(data.exceptionnelsProduits);
-    const chargesExcepAcc = simpleUniform(data.chargesExceptionnelles);
+    const produitsExcepAcc = autresFluxHT(data.exceptionnelsProduits);
+    const chargesExcepAcc = autresFluxHT(data.chargesExceptionnelles);
     const resExcepAcc: MonthlyAcc = {
       y1: produitsExcepAcc.y1.map((v, i) => v - (chargesExcepAcc.y1[i] ?? 0)),
       y2: produitsExcepAcc.y2.map((v, i) => v - (chargesExcepAcc.y2[i] ?? 0)),

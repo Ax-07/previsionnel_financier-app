@@ -26,6 +26,7 @@ import type { YearKey } from "@/lib/finance/types/series";
 import type { TemporelCtx } from "@/lib/finance/pipeline/calendar";
 import { dateToSlot } from "@/lib/finance/pipeline/calendar";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
+import { seriesAutresFlux } from "@/lib/finance/calculs/autres-flux";
 export type { TemporelCtx } from "@/lib/finance/pipeline/calendar";
 export { buildTemporelCtx, dateToSlot } from "@/lib/finance/pipeline/calendar";
 
@@ -64,6 +65,8 @@ export interface EncaissementsResult {
   encProdVendue: Yk3;
   encSubvExpl: Yk3;
   encSubvInvest: Yk3;
+  /** Produits financiers, exceptionnels, transferts et gestion courante (TTC). */
+  encAutresProduits: Yk3;
   encDivers: Yk3;
   totalEnc: Yk3;
   /** Détail par activité (pour les lignes enfants de l'arbre UI) */
@@ -82,6 +85,10 @@ export function calcEncaissements(
     | "activites"
     | "activiteCommissions"
     | "subventionsExploitation"
+    | "financiersProduits"
+    | "exceptionnelsProduits"
+    | "transfertsProduits"
+    | "gestionCouranteProduits"
     | "diversEncaissements"
   >,
   ctx: TemporelCtx,
@@ -115,7 +122,7 @@ export function calcEncaissements(
   }
 
   // ── Production vendue TTC (avec décalage client) ────────────────────────────
-  const activitesEncData = data.activites.map((act) => {
+  const activitesEncData = data.activites.filter((act) => act.actif !== false).map((act) => {
     const coefTTC = isFranchise ? 1 : 1 + n(act.tauxTVA) / 100;
     const delaiMois = n(act.reglementClients ?? 30) / 30;
     const r1 = seasonalMonthly(n(act.montantN) * coefTTC, act.saisonnaliteCA, "N", nMoisCtx.y1);
@@ -145,9 +152,9 @@ export function calcEncaissements(
 
   // ── Subventions d'exploitation ──────────────────────────────────────────────
   const encSubvExpl: Yk3 = {
-    y1: uniformMonthly(data.subventionsExploitation.reduce((s, sv) => s + n(sv.montantN), 0), nMoisCtx.y1),
-    y2: uniformMonthly(data.subventionsExploitation.reduce((s, sv) => s + n(sv.montantN1), 0), nMoisCtx.y2),
-    y3: uniformMonthly(data.subventionsExploitation.reduce((s, sv) => s + n(sv.montantN2), 0), nMoisCtx.y3),
+    y1: uniformMonthly(data.subventionsExploitation.filter((sv) => sv.actif !== false).reduce((s, sv) => s + n(sv.montantN), 0), nMoisCtx.y1),
+    y2: uniformMonthly(data.subventionsExploitation.filter((sv) => sv.actif !== false).reduce((s, sv) => s + n(sv.montantN1), 0), nMoisCtx.y2),
+    y3: uniformMonthly(data.subventionsExploitation.filter((sv) => sv.actif !== false).reduce((s, sv) => s + n(sv.montantN2), 0), nMoisCtx.y3),
   };
 
   // ── Subventions d'investissement (par date) ─────────────────────────────────
@@ -157,6 +164,20 @@ export function calcEncaissements(
     const d = subv.dateEncaissement ?? subv.dateObtention;
     if (d) addToYk3(encSubvInvest, new Date(d), n(subv.montant), yearStarts);
   }
+
+  // ── Autres produits datés (financiers, exceptionnels, transferts, gestion courante) ──
+  // TTC, au mois de leur date (sinon uniformes) — cohérent avec le compte de résultat et la TVA.
+  const encAutresProduits: Yk3 = seriesAutresFlux(
+    [
+      ...(data.financiersProduits ?? []),
+      ...(data.exceptionnelsProduits ?? []),
+      ...(data.transfertsProduits ?? []),
+      ...(data.gestionCouranteProduits ?? []),
+    ],
+    nMoisCtx,
+    (d) => dateToSlot(d, yearStarts),
+    isFranchise,
+  ).ttc;
 
   // ── Encaissements divers ────────────────────────────────────────────────────
   const encDivers: Yk3 = zeroYk3(nMoisCtx);
@@ -171,9 +192,9 @@ export function calcEncaissements(
 
   // ── Total ───────────────────────────────────────────────────────────────────
   const totalEnc: Yk3 = {
-    y1: sumAll(encApportsCapital.y1, encApportsCC.y1, encEmprunts.y1, encProdVendue.y1, encSubvExpl.y1, encSubvInvest.y1, encDivers.y1),
-    y2: sumAll(encApportsCapital.y2, encApportsCC.y2, encEmprunts.y2, encProdVendue.y2, encSubvExpl.y2, encSubvInvest.y2, encDivers.y2),
-    y3: sumAll(encApportsCapital.y3, encApportsCC.y3, encEmprunts.y3, encProdVendue.y3, encSubvExpl.y3, encSubvInvest.y3, encDivers.y3),
+    y1: sumAll(encApportsCapital.y1, encApportsCC.y1, encEmprunts.y1, encProdVendue.y1, encSubvExpl.y1, encSubvInvest.y1, encAutresProduits.y1, encDivers.y1),
+    y2: sumAll(encApportsCapital.y2, encApportsCC.y2, encEmprunts.y2, encProdVendue.y2, encSubvExpl.y2, encSubvInvest.y2, encAutresProduits.y2, encDivers.y2),
+    y3: sumAll(encApportsCapital.y3, encApportsCC.y3, encEmprunts.y3, encProdVendue.y3, encSubvExpl.y3, encSubvInvest.y3, encAutresProduits.y3, encDivers.y3),
   };
 
   return {
@@ -183,6 +204,7 @@ export function calcEncaissements(
     encProdVendue,
     encSubvExpl,
     encSubvInvest,
+    encAutresProduits,
     encDivers,
     totalEnc,
     activitesEncData,
