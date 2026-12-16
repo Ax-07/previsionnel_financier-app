@@ -92,6 +92,8 @@ export interface BfrCalcResult {
   // ── Ressources ───────────────────────────────────────────────────────────
   dettesFournisseurs: YearAcc4;
   dettesChargesExternes: YearAcc4;
+  /** Participation des salariés restant à verser (passif). */
+  detteParticipation: YearAcc4;
   /** Créance de report en arrière des déficits restant à imputer (actif). */
   creanceCarryBack: YearAcc4;
   /** Subventions et aides obtenues non encore encaissées (actif). */
@@ -275,7 +277,7 @@ function calcDettesPersonnelTNS(
 export function calcBfr(
   data: ScenarioFinData,
   fc: Pick<FinCalcResult, "stockFinal" | "tva" | "moisDebut" | "isParAnnee" | "exBorne1" | "exBorne2" | "exBorne3">
-    & Partial<Pick<FinCalcResult, "isAPayer" | "creanceCarryBack">>,
+    & Partial<Pick<FinCalcResult, "isAPayer" | "creanceCarryBack" | "detteParticipationSalaries">>,
 ): BfrCalcResult {
   const { isIS, activites, fournitures, services, scenario } = data;
   const _exercices = data.scenario.parametres?.exercices ?? [];
@@ -544,6 +546,8 @@ export function calcBfr(
   const chargesConstateesAvance: YearAcc4 = { y0: 0, ...regul.cca };
   const chargesAPayer: YearAcc4 = { y0: 0, ...regul.cap };
   const produitsConstatesAvance: YearAcc4 = { y0: 0, ...regul.pca };
+  // Participation des salariés restant à verser
+  const detteParticipation: YearAcc4 = { y0: 0, ...(fc.detteParticipationSalaries ?? { y1: 0, y2: 0, y3: 0 }) };
   // Créance de report en arrière des déficits (sur l'État)
   const creanceCarryBack: YearAcc4 = { y0: 0, ...(fc.creanceCarryBack ?? { y1: 0, y2: 0, y3: 0 }) };
   // Subventions et aides obtenues, encaissées après la clôture
@@ -578,7 +582,8 @@ export function calcBfr(
       tvaAPayer.y1 +
       (isIS ? dettesIS.y1 : 0) +
       chargesAPayer.y1 +
-      produitsConstatesAvance.y1,
+      produitsConstatesAvance.y1 +
+      detteParticipation.y1,
     y2:
       dettesFournisseurs.y2 +
       dettesChargesExternes.y2 +
@@ -587,7 +592,8 @@ export function calcBfr(
       tvaAPayer.y2 +
       (isIS ? dettesIS.y2 : 0) +
       chargesAPayer.y2 +
-      produitsConstatesAvance.y2,
+      produitsConstatesAvance.y2 +
+      detteParticipation.y2,
     y3:
       dettesFournisseurs.y3 +
       dettesChargesExternes.y3 +
@@ -596,7 +602,8 @@ export function calcBfr(
       tvaAPayer.y3 +
       (isIS ? dettesIS.y3 : 0) +
       chargesAPayer.y3 +
-      produitsConstatesAvance.y3,
+      produitsConstatesAvance.y3 +
+      detteParticipation.y3,
   };
 
   const bfr: YearAcc4 = {
@@ -622,6 +629,7 @@ export function calcBfr(
     chargesConstateesAvance,
     subventionsARecevoir,
     creanceCarryBack,
+    detteParticipation,
     chargesAPayer,
     produitsConstatesAvance,
     creancesClients,

@@ -27,6 +27,11 @@ import { seriesCreditBail } from "@/lib/finance/calculs/credit-bail";
 import { moisCessionParImmo, resoudreCessions } from "@/lib/finance/calculs/cessions";
 import { regularisations, seriesPrets } from "@/lib/finance/calculs/divers-bilan";
 import {
+  participationParExercice,
+  seriesAutresChargesPersonnel,
+  seriesRemboursementsFrais,
+} from "@/lib/finance/calculs/charges-personnel";
+import {
   dateComptableSubvention,
   estAideExploitation,
   quotePartSubventionsMensuelle,
@@ -267,6 +272,12 @@ export interface MonthlyCalcResult {
   creditBail: MonthlyAcc;
   /** Assurance emprunteur (incluse dans chargesExternes). */
   assuranceEmprunts: MonthlyAcc;
+  /** Remboursements de frais au personnel (inclus dans chargesExternes). */
+  remboursementsFrais: MonthlyAcc;
+  /** Autres charges de personnel saisies (incluses dans chargesPersonnel). */
+  autresChargesPersonnel: MonthlyAcc;
+  /** Participation des salariés aux résultats (après le résultat exceptionnel). */
+  participation: MonthlyAcc;
   /** Régularisations (variations de CCA / CAP / PCA) incluses dans les totaux. */
   regulCA: MonthlyAcc;
   regulChargesExt: MonthlyAcc;
@@ -682,10 +693,14 @@ export function buildMonthlyCalc(
       if (r) assuranceEmpruntsAcc[r.yk][r.idx]! += fluxLigneEcheancier(ligne).assurance;
     }
   }
+  // Remboursements de frais au personnel : charges externes (PCG 625)
+  const remboursementsFraisAcc = seriesRemboursementsFrais(
+    data.lignesChargesPersonnel, nMoisCtx, (d) => calendar.dateToSlot(d),
+  ) as MonthlyAcc;
   const chargesExternesAcc: MonthlyAcc = {
-    y1: sumAll(fournituresAcc.y1, servicesAcc.y1, creditBailAcc.y1, regulChargesExtAcc.y1, assuranceEmpruntsAcc.y1),
-    y2: sumAll(fournituresAcc.y2, servicesAcc.y2, creditBailAcc.y2, regulChargesExtAcc.y2, assuranceEmpruntsAcc.y2),
-    y3: sumAll(fournituresAcc.y3, servicesAcc.y3, creditBailAcc.y3, regulChargesExtAcc.y3, assuranceEmpruntsAcc.y3),
+    y1: sumAll(fournituresAcc.y1, servicesAcc.y1, creditBailAcc.y1, regulChargesExtAcc.y1, assuranceEmpruntsAcc.y1, remboursementsFraisAcc.y1),
+    y2: sumAll(fournituresAcc.y2, servicesAcc.y2, creditBailAcc.y2, regulChargesExtAcc.y2, assuranceEmpruntsAcc.y2, remboursementsFraisAcc.y2),
+    y3: sumAll(fournituresAcc.y3, servicesAcc.y3, creditBailAcc.y3, regulChargesExtAcc.y3, assuranceEmpruntsAcc.y3, remboursementsFraisAcc.y3),
   };
   const impotsTaxesHorsRegul = chargesExplSeries(data.impotsTaxes);
   const impotsTaxesAcc: MonthlyAcc = {
@@ -786,10 +801,14 @@ export function buildMonthlyCalc(
     taxesSalairesAcc,
     chargesPersonnelAcc: chargesPersonnelHorsRegul,
   } = buildMonthlyPersonnel();
+  // Autres charges de personnel saisies (primes, indemnités, intéressement…)
+  const autresChargesPersonnelAcc = seriesAutresChargesPersonnel(
+    data.lignesChargesPersonnel, nMoisCtx, (d) => calendar.dateToSlot(d),
+  ) as MonthlyAcc;
   const chargesPersonnelAcc: MonthlyAcc = {
-    y1: sumSeries(chargesPersonnelHorsRegul.y1, regulPersonnelAcc.y1),
-    y2: sumSeries(chargesPersonnelHorsRegul.y2, regulPersonnelAcc.y2),
-    y3: sumSeries(chargesPersonnelHorsRegul.y3, regulPersonnelAcc.y3),
+    y1: sumAll(chargesPersonnelHorsRegul.y1, regulPersonnelAcc.y1, autresChargesPersonnelAcc.y1),
+    y2: sumAll(chargesPersonnelHorsRegul.y2, regulPersonnelAcc.y2, autresChargesPersonnelAcc.y2),
+    y3: sumAll(chargesPersonnelHorsRegul.y3, regulPersonnelAcc.y3, autresChargesPersonnelAcc.y3),
   };
 
   // ── Prêts accordés : intérêts reçus ───────────────────────────────────────
@@ -1039,12 +1058,19 @@ export function buildMonthlyCalc(
       y2: uniform(isParAnnee.y2, nMoisCtx.y2),
       y3: uniform(isParAnnee.y3, nMoisCtx.y3),
     };
+    // Participation des salariés (PCG 691) : constatée à la clôture de l'exercice
+    const participation = participationParExercice(data.lignesChargesPersonnel);
+    const participationAcc = emptyAcc();
+    for (const yk of ["y1", "y2", "y3"] as YearKey[]) {
+      if (nMoisCtx[yk] > 0) participationAcc[yk][nMoisCtx[yk] - 1]! += participation[yk];
+    }
     const resNetAcc = { y1: zeroSeries(nMoisCtx.y1), y2: zeroSeries(nMoisCtx.y2), y3: zeroSeries(nMoisCtx.y3) };
     for (const yk of ["y1", "y2", "y3"] as YearKey[]) {
       for (let i = 0; i < nMoisCtx[yk]; i++) {
         resNetAcc[yk][i] =
           (resCourantAcc[yk][i] ?? 0) +
           (resExcepAcc[yk][i] ?? 0) -
+          (participationAcc[yk][i] ?? 0) -
           (isSeries[yk][i] ?? 0) +
           (i === nMoisCtx[yk] - 1 ? produitCarryBack[yk] : 0);
       }
@@ -1068,7 +1094,7 @@ export function buildMonthlyCalc(
       produitsFinanciersAcc, interetsEmpruntsAcc, fraisDossierAcc,
       autresChargesFinancieresAcc, chargesFinancieresAcc, resFinAcc,
       resCourantAcc, produitsExcepAcc, chargesExcepAcc, resExcepAcc,
-      isSeries, resNetAcc, cafAcc, quotePartSubvAcc,
+      isSeries, resNetAcc, cafAcc, quotePartSubvAcc, participationAcc,
     };
   }
 
@@ -1076,7 +1102,7 @@ export function buildMonthlyCalc(
     produitsFinanciersAcc, interetsEmpruntsAcc, fraisDossierAcc,
     autresChargesFinancieresAcc, chargesFinancieresAcc, resFinAcc,
     resCourantAcc, produitsExcepAcc, chargesExcepAcc, resExcepAcc,
-    isSeries, resNetAcc, cafAcc, quotePartSubvAcc,
+    isSeries, resNetAcc, cafAcc, quotePartSubvAcc, participationAcc,
   } = buildMonthlyFinancierEtResultats();
 
   // Supprimer la variable inutilisée pour éviter l'avertissement TS
@@ -1103,6 +1129,9 @@ export function buildMonthlyCalc(
     chargesExtTotal: chargesExternesAcc,
     creditBail: creditBailAcc,
     assuranceEmprunts: assuranceEmpruntsAcc,
+    remboursementsFrais: remboursementsFraisAcc,
+    autresChargesPersonnel: autresChargesPersonnelAcc,
+    participation: participationAcc,
     regulCA: regulCAAcc,
     regulChargesExt: regulChargesExtAcc,
     regulPersonnel: regulPersonnelAcc,

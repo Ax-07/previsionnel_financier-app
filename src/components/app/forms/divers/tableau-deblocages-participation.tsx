@@ -14,8 +14,8 @@ export function TableauDeblocagesParticipation({
   const store = useDiversStore();
   const config: FluxSectionConfig = {
     type: "DEBLOCAGE_PARTICIPATION",
-    title: "Déblocages de la participation des salariés",
-    description: "Versements aux salariés de leur participation aux bénéfices.",
+    title: "Versements de la participation des salariés",
+    description: "Versements de la participation aux salariés ou au plan d'épargne (sortie de trésorerie, réduit la dette envers les salariés).",
     emptyMessage: "Aucun déblocage — cliquez sur « Ajouter » pour commencer.",
     getRows: (id) => store.getDraft(id).deblocagesParticipation,
     isDirty: (id) => store.getDraft(id).hasUnsavedDeblocagesParticipation,

@@ -1467,3 +1467,17 @@ Report en arrière (calcISDetail, CGI art. 220 quinquies) — option, active par
 Dividendes (divers, type DIVIDENDE) : décaissés à la date saisie (sinon répartis),
   prélevés sur le report à nouveau ; emploi au plan / tableau de financement
 ```
+
+## Annexe — Autres charges de personnel, frais, participation
+
+```
+Module : calculs/charges-personnel.ts (table ligne_charge_personnel + Divers)
+  AUTRE          : charges de personnel, payées à la date saisie (sinon réparties)
+  REMBOURSEMENT  : charges externes (PCG 625), payées à la date saisie (sinon réparties)
+  PARTICIPATION  : charge de l'exercice (PCG 691) à la clôture, après le résultat
+                   exceptionnel ; dette envers les salariés jusqu'aux versements saisis
+                   dans Divers ; déductible de l'IS l'exercice suivant
+                   (CGI art. 237 bis A II)
+  Calcul automatique de la réserve spéciale de participation : non disponible
+  (case masquée), montant à saisir
+```

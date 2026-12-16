@@ -57,6 +57,16 @@ export interface FinCalcCharges {
   fournitures: YearAcc;
   /** Redevances de crédit-bail HT (charges externes). */
   creditBail: YearAcc;
+  /** Remboursements de frais au personnel (inclus dans chargesExternes, PCG 625). */
+  remboursementsFrais: YearAcc;
+  /** Autres charges de personnel saisies (incluses dans chargesPersonnel.total). */
+  autresChargesPersonnel: YearAcc;
+  /** Participation des salariés aux résultats (PCG 691), après le résultat exceptionnel. */
+  participation: YearAcc;
+  /** Versements de la participation aux salariés ou au plan d'épargne. */
+  versementsParticipation: YearAcc;
+  /** Participation restant due aux salariés à la clôture (dette). */
+  detteParticipationSalaries: YearAcc;
   /** Assurance emprunteur (incluse dans chargesExternes, PCG 616). */
   assuranceEmprunts: YearAcc;
   /** Régularisations de fin d'exercice (variations), incluses dans les totaux. */

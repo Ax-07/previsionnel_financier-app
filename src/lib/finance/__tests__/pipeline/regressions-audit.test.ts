@@ -157,6 +157,11 @@ function subvention(o: Record<string, unknown> = {}) {
     montant: 6000, dateObtention: "2026-02-01", dateEncaissement: "2026-05-01", imposable: true, ...o };
 }
 
+function lignePerso(o: Record<string, unknown> = {}) {
+  return { id: `lp-${Math.random()}`, libelle: "Ligne personnel", hypothese: "COMMUNE", actif: true, type: "AUTRE",
+    calcAuto: false, dateN: "", montantN: 0, dateN1: "", montantN1: 0, dateN2: "", montantN2: 0, ...o };
+}
+
 /** Scénario avec exercices de durées données (1er exercice démarrant le 1er septembre 2026). */
 function exercices(dureeY1: number, overrides: Record<string, unknown> = {}): ScenarioFinData {
   const debut = new Date("2026-09-01");
@@ -709,6 +714,18 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
   "dividendes versés": scenario({
     dividendes: [{ id: "d", libelle: "Dividendes", hypothese: "COMMUNE", actif: true, type: "DIVIDENDE",
       dateN: null, montantN: 0, dateN1: "2027-06-30", montantN1: 10000, dateN2: null, montantN2: 8000 }],
+  }),
+  // Lignes de l'onglet Personnel et participation
+  "autres charges de personnel et remboursements de frais": scenario({
+    lignesChargesPersonnel: [
+      lignePerso({ type: "AUTRE", dateN: "2026-12-15", montantN: 3000, dateN1: "", montantN1: 3500 }),
+      lignePerso({ type: "REMBOURSEMENT", dateN: "", montantN: 1200, montantN1: 1200, montantN2: 1200 }),
+    ],
+  }),
+  "participation versée l'année suivante": scenario({
+    lignesChargesPersonnel: [lignePerso({ type: "PARTICIPATION", montantN: 4000, montantN1: 5000, montantN2: 6000 })],
+    deblocagesParticipation: [{ id: "dp", libelle: "Participation", hypothese: "COMMUNE", actif: true, type: "DEBLOCAGE_PARTICIPATION",
+      dateN: null, montantN: 0, dateN1: "2027-05-31", montantN1: 4000, dateN2: "2028-05-31", montantN2: 5000 }],
   }),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],

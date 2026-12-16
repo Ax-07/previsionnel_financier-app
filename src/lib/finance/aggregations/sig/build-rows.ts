@@ -189,6 +189,9 @@ export function buildSigTree(
 
     node("res_courant", "Résultat courant", fc.resCourant, "highlight"),
 
+    ...(nonZero(fc.participation)
+      ? [node("participation", "Participation des salariés aux résultats", fc.participation, "normal", undefined, true)]
+      : []),
     ...(isIS
       ? [node("is", "Impôt sur les bénéfices (IS)", fc.isParAnnee, "normal", undefined, true)]
       : []),

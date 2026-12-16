@@ -115,6 +115,7 @@ export function buildBilanRows(
     mkRow("tva_a_payer", "TVA à payer", "normal", tvaAPayer, { hideIfZero: true }),
     mkRow("charges_a_payer", "Charges à payer", "normal", bfr.chargesAPayer, { hideIfZero: true }),
     mkRow("produits_constates_avance", "Produits constatés d'avance", "normal", bfr.produitsConstatesAvance, { hideIfZero: true }),
+    mkRow("dette_participation", "Participation des salariés à verser", "normal", bfr.detteParticipation, { hideIfZero: true }),
     ...(data.isIS ? [mkRow("dettes_is", "Impôt sur les sociétés (acompte)", "normal", dettesIS, { hideIfZero: true })] : []),
     mkRow("total_dettes_expl", "Total dettes d'exploitation", "subtotal", totalDettesExploitation),
 
