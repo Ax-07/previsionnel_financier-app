@@ -6,7 +6,7 @@
  *   - shiftSeriesWeighted : décalage fractionnaire (30j, 45j, 60j)
  *   - computeSoldeMonthly : solde cumulé, solde initial non nul
  *   - isQuarterly : répartition en 4 acomptes égaux
- *   - isQuarterlyDecaissement : 3 acomptes courant + solde précédent M12
+ *   - planPaiementIS : calendrier légal de paiement de l'IS
  *   - parseDetailMensuel, salarieMonthlyBrut
  */
 
@@ -16,7 +16,7 @@ import {
   shiftSeriesWeighted,
   computeSoldeMonthly,
   isQuarterly,
-  isQuarterlyDecaissement,
+  planPaiementIS,
   parseDetailMensuel,
   salarieMonthlyBrut,
 } from "@/lib/finance/tresorerie-engine";
@@ -199,43 +199,50 @@ describe("isQuarterly", () => {
   });
 });
 
-// ── isQuarterlyDecaissement ───────────────────────────────────────────────────
+// ── planPaiementIS ────────────────────────────────────────────────────────────
 
-describe("isQuarterlyDecaissement", () => {
-  it("3 acomptes courants aux M3, M6, M9 (indices 2, 5, 8)", () => {
-    const s = isQuarterlyDecaissement(12000, 0);
-    expect(s[2]).toBeCloseTo(3000, 2);
-    expect(s[5]).toBeCloseTo(3000, 2);
-    expect(s[8]).toBeCloseTo(3000, 2);
-    expect(s[11]).toBe(0); // aucun solde précédent
+describe("planPaiementIS (CGI art. 1668)", () => {
+  const D12 = { y1: 12, y2: 12, y3: 12 };
+  const STARTS_JANV = [new Date(2026, 0, 1), new Date(2027, 0, 1), new Date(2028, 0, 1), new Date(2029, 0, 1)] as const;
+  const STARTS_AVRIL = [new Date(2026, 3, 1), new Date(2027, 3, 1), new Date(2028, 3, 1), new Date(2029, 3, 1)] as const;
+
+  it("1er exercice : aucun décaissement, dette = IS entier", () => {
+    const p = planPaiementIS({ y1: 20000, y2: 0, y3: 0 }, D12, STARTS_JANV);
+    expect(sumSeries(p.series.y1)).toBe(0);
+    expect(p.dette.y1).toBe(20000);
   });
 
-  it("solde précédent (IS N-1) au M12 (index 11)", () => {
-    const s = isQuarterlyDecaissement(0, 8000);
-    expect(s[2]).toBe(0);
-    expect(s[5]).toBe(0);
-    expect(s[8]).toBe(0);
-    expect(s[11]).toBeCloseTo(2000, 2); // = 8000 / 4
+  it("solde au 15 mai pour une clôture au 31 décembre, acomptes sur l'IS précédent", () => {
+    const p = planPaiementIS({ y1: 20000, y2: 24000, y3: 0 }, D12, STARTS_JANV);
+    expect(p.series.y2[4]).toBeCloseTo(20000, 2); // solde Y1 en mai
+    for (const i of [2, 5, 8, 11]) expect(p.series.y2[i]).toBeCloseTo(5000, 2); // 25 % de 20 000
+    expect(p.acomptes.y2).toBeCloseTo(20000, 2);
+    expect(p.dette.y2).toBeCloseTo(4000, 2);
+    // Y3 : solde Y2 (4 000) en mai + acomptes de 6 000
+    expect(p.series.y3[4]).toBeCloseTo(4000, 2);
+    expect(p.series.y3[2]).toBeCloseTo(6000, 2);
   });
 
-  it("mix : 3 acomptes courants + solde précédent", () => {
-    const s = isQuarterlyDecaissement(12000, 8000);
-    // Acomptes courants
-    expect(s[2]).toBeCloseTo(3000, 2);
-    expect(s[5]).toBeCloseTo(3000, 2);
-    expect(s[8]).toBeCloseTo(3000, 2);
-    // Solde exercice précédent
-    expect(s[11]).toBeCloseTo(2000, 2);
-    // Total = 3 × (12000/4) + 8000/4
-    expect(sumSeries(s)).toBeCloseTo(11000, 2);
+  it("clôture hors décembre : solde au 4e mois suivant la clôture", () => {
+    const p = planPaiementIS({ y1: 10000, y2: 0, y3: 0 }, D12, STARTS_AVRIL);
+    expect(p.series.y2[3]).toBeCloseTo(10000, 2);
   });
 
-  it("cohérence avec BFR : dettesIS = IS/4 = solde M12", () => {
-    // Si IS courant = 10 000 → dette fin d'exercice = 10 000/4 = 2 500
-    // = le solde décaissé en M12 de l'exercice suivant
-    const IS_courant = 10000;
-    const s = isQuarterlyDecaissement(0, IS_courant); // exercice suivant, IS précédent
-    expect(s[11]).toBeCloseTo(IS_courant / 4, 2);
+  it("pas d'acompte si l'IS précédent ne dépasse pas 3 000 €", () => {
+    const p = planPaiementIS({ y1: 2500, y2: 8000, y3: 0 }, D12, STARTS_JANV);
+    expect(p.acomptes.y2).toBe(0);
+    expect(p.dette.y2).toBe(8000);
+  });
+
+  it("acomptes supérieurs à l'IS : solde négatif (remboursement)", () => {
+    const p = planPaiementIS({ y1: 40000, y2: 10000, y3: 0 }, D12, STARTS_JANV);
+    expect(p.dette.y2).toBeCloseTo(-30000, 2);
+    expect(p.series.y3[4]).toBeCloseTo(-30000, 2);
+  });
+
+  it("IS précédent ramené à 12 mois (1er exercice de 6 mois)", () => {
+    const p = planPaiementIS({ y1: 6000, y2: 0, y3: 0 }, { y1: 6, y2: 12, y3: 12 }, STARTS_JANV);
+    expect(p.acomptes.y2).toBeCloseTo(12000, 2); // base 12 000 sur 12 mois
   });
 });
 

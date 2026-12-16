@@ -288,7 +288,7 @@ function DialogBody({ dossierId, currentIndex, exercicesConfig }: DialogBodyProp
                         </select>
                       </ParamCell>
                       <td className="bg-border/30 border-t border-border" />
-                      <ParamLabel>Taux marge (%)</ParamLabel>
+                      <ParamLabel>Taux de marque (%)</ParamLabel>
                       <ParamCell>
                         <input
                           type="number"
@@ -521,7 +521,7 @@ function DialogBody({ dossierId, currentIndex, exercicesConfig }: DialogBodyProp
                 moisLabels={moisLabels}
                 lignes={[
                   {
-                    label: "Taux de marge (%)",
+                    label: "Taux de marque (% du prix de vente HT)",
                     values: Array(dureeEx).fill(tauxMarge),
                     total: tauxMarge,
                     format: "percent",

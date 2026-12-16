@@ -25,7 +25,13 @@ export function calcAjustementNet(
 /**
  * Calcule l'IS pour chaque exercice à partir du résultat fiscal.
  *
- * Le résultat fiscal = resCourant + resExcep + ajustementNet
+ * Résultat fiscal = resCourant + resExcep + ajustementNet (+ déficit reporté).
+ *
+ * - Plafond du taux réduit ajusté à la durée de l'exercice (CGI art. 219 I-b) :
+ *   plafond × durée / 12.
+ * - Déficit reporté en avant (CGI art. 209 I).
+ * - Crédit d'impôt imputé sur l'IS ; la part non imputée (exercice déficitaire ou IS
+ *   insuffisant) est reportée sur les exercices suivants.
  *
  * Retourne zéro pour les entreprises soumises à l'IR (isIS = false)
  * ou si les paramètres IS sont désactivés (isEnabled = false).
@@ -36,51 +42,32 @@ export function calcISParAnnee(
   ajustementNet: YearAcc,
   parametresIS: ScenarioFinData["parametresIS"],
   isIS: boolean,
+  dureesMois: YearAcc = { y1: 12, y2: 12, y3: 12 },
 ): YearAcc {
   if (!isIS || parametresIS?.isEnabled === false) {
     return { y1: 0, y2: 0, y3: 0 };
   }
   const p = parametresIS;
+  const params = {
+    y1: { plafond: p?.plafondReduitN, reduit: p?.tauxReduitN, normal: p?.tauxNormalN, credit: p?.creditImpotN, contrib: p?.contributionVolN },
+    y2: { plafond: p?.plafondReduitN1, reduit: p?.tauxReduitN1, normal: p?.tauxNormalN1, credit: p?.creditImpotN1, contrib: p?.contributionVolN1 },
+    y3: { plafond: p?.plafondReduitN2, reduit: p?.tauxReduitN2, normal: p?.tauxNormalN2, credit: p?.creditImpotN2, contrib: p?.contributionVolN2 },
+  };
 
-  // ── Exercice Y1 ───────────────────────────────────────────────────────────
-  const base1 = resCourant.y1 + resExcep.y1 + ajustementNet.y1;
-  const y1 = calcIS(
-    base1,
-    n(p?.plafondReduitN ?? 42500),
-    n(p?.tauxReduitN ?? 15),
-    n(p?.tauxNormalN ?? 25),
-    n(p?.creditImpotN ?? 0),
-    n(p?.contributionVolN ?? 0),
-  );
-
-  // Déficit reportable en avant (CGI art. 209 I) : si Y1 est déficitaire,
-  // le solde négatif est reporté indéfiniment sur les exercices bénéficiaires suivants.
-  const reportY1 = Math.min(0, base1);
-
-  // ── Exercice Y2 (avec éventuel report Y1) ────────────────────────────────
-  const base2 = resCourant.y2 + resExcep.y2 + ajustementNet.y2 + reportY1;
-  const y2 = calcIS(
-    base2,
-    n(p?.plafondReduitN1 ?? 42500),
-    n(p?.tauxReduitN1 ?? 15),
-    n(p?.tauxNormalN1 ?? 25),
-    n(p?.creditImpotN1 ?? 0),
-    n(p?.contributionVolN1 ?? 0),
-  );
-
-  // Report résiduel après Y2 (si base2 encore négative, le déficit non absorbé se reporte)
-  const reportY2 = Math.min(0, base2);
-
-  // ── Exercice Y3 (avec éventuel report Y2) ────────────────────────────────
-  const base3 = resCourant.y3 + resExcep.y3 + ajustementNet.y3 + reportY2;
-  const y3 = calcIS(
-    base3,
-    n(p?.plafondReduitN2 ?? 42500),
-    n(p?.tauxReduitN2 ?? 15),
-    n(p?.tauxNormalN2 ?? 25),
-    n(p?.creditImpotN2 ?? 0),
-    n(p?.contributionVolN2 ?? 0),
-  );
-
-  return { y1, y2, y3 };
+  const out: YearAcc = { y1: 0, y2: 0, y3: 0 };
+  let deficitReporte = 0; // ≤ 0
+  let creditReporte = 0; // ≥ 0
+  for (const yk of ["y1", "y2", "y3"] as const) {
+    const q = params[yk];
+    const base = resCourant[yk] + resExcep[yk] + ajustementNet[yk] + deficitReporte;
+    const duree = dureesMois[yk] > 0 ? dureesMois[yk] : 12;
+    const plafond = (n(q.plafond ?? 42500) * duree) / 12;
+    const isBrut = calcIS(base, plafond, n(q.reduit ?? 15), n(q.normal ?? 25), 0, n(q.contrib ?? 0));
+    const creditDispo = n(q.credit ?? 0) + creditReporte;
+    const impute = Math.min(isBrut, creditDispo);
+    out[yk] = isBrut - impute;
+    creditReporte = creditDispo - impute;
+    deficitReporte = Math.min(0, base);
+  }
+  return out;
 }
