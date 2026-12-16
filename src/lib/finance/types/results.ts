@@ -72,6 +72,8 @@ export interface FinCalcCharges {
   vncCession: YearAcc;
   services: YearAcc;
   subventions: YearAcc;
+  /** Aides du module Financement comptabilisées en subventions d'exploitation (incluses dans subventions). */
+  aidesSubventions: YearAcc;
   impotsTaxes: YearAcc;
   chargesPersonnel: {
     salairesBruts: YearAcc;

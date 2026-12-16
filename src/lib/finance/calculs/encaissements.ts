@@ -7,6 +7,7 @@
  * Fonctions pures, testables unitairement.
  */
 
+import { dateEncaissementSubvention, subventionsActives } from "@/lib/finance/calculs/subventions";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n } from "@/lib/finance/utils";
 import {
@@ -167,12 +168,12 @@ export function calcEncaissements(
     y3: uniformMonthly(data.subventionsExploitation.filter((sv) => sv.actif !== false).reduce((s, sv) => s + n(sv.montantN2), 0), nMoisCtx.y3),
   };
 
-  // ── Subventions d'investissement (par date) ─────────────────────────────────
+  // ── Subventions et aides du module Financement (à leur date d'encaissement) ──
   const encSubvInvest: Yk3 = zeroYk3(nMoisCtx);
-  for (const subv of data.subventions) {
+  for (const subv of subventionsActives(data.subventions)) {
     if (subv.type === "PRET_HONNEUR") continue;
-    const d = subv.dateEncaissement ?? subv.dateObtention;
-    if (d) addToYk3(encSubvInvest, new Date(d), n(subv.montant), yearStarts);
+    const d = dateEncaissementSubvention(subv);
+    if (d) addToYk3(encSubvInvest, d, n(subv.montant), yearStarts);
   }
 
   // ── Autres produits datés (financiers, exceptionnels, transferts, gestion courante) ──

@@ -539,6 +539,7 @@ export async function duplicateDossier(
           }
 
           // ── Immobilisations (avec amortissements) ─────────────────────────
+          const nouvelIdImmo = new Map<string, string>();
           for (const immo of immobilisations) {
             const {
               id: _iId,
@@ -552,6 +553,7 @@ export async function duplicateDossier(
               data: { ...immoScalars, scenarioId: newS.id },
               select: { id: true },
             });
+            nouvelIdImmo.set(_iId, newI.id);
             if (lignesAmortissement.length > 0) {
               await tx.ligneAmortissement.createMany({
                 data: lignesAmortissement.map(({ id: _, immobilisationId: __, ...r }) => ({ ...r, immobilisationId: newI.id })) as any,
@@ -686,7 +688,13 @@ export async function duplicateDossier(
           if (apports.length > 0)
             await tx.apport.createMany({ data: rebase(apports, sid) as any });
           if (subventions.length > 0)
-            await tx.subvention.createMany({ data: rebase(subventions, sid) as any });
+            await tx.subvention.createMany({
+              // Immobilisation financée : pointer vers la copie du scénario
+              data: rebase(subventions, sid).map((sv) => ({
+                ...sv,
+                immobilisationId: sv.immobilisationId ? (nouvelIdImmo.get(sv.immobilisationId) ?? null) : null,
+              })) as any,
+            });
           if (cessions.length > 0)
             await tx.cessionImmobilisation.createMany({ data: rebase(cessions, sid) as any });
           if (creditsBaux.length > 0)

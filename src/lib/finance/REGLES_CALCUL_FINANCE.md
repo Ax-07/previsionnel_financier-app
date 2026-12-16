@@ -1430,11 +1430,17 @@ Amortissements (calculs/amortissements.ts, planAmortMensuel : source unique)
 
 Assurance emprunteur : charge externe (PCG 616), décaissée avec l'échéance
 Déficits reportables : imputation plafonnée à 1 M€ + 50 % du bénéfice excédant 1 M€
-Subventions (module Financement)
-  Investissement : capitaux propres à l'encaissement, quote-part virée au résultat
-                   (produit exceptionnel) = montant × dotations du mois / reste à
-                   amortir (toutes immobilisations) ; hors CAF, non encaissée
-  Aide au démarrage / autre : capitaux propres (« Autres aides reçues »)
+Subventions (module Financement, calculs/subventions.ts)
+  Dates          : comptabilisée à l'obtention, encaissée à l'encaissement ;
+                   entre les deux « Subventions à recevoir » (actif, BFR)
+  Investissement : capitaux propres (131), quote-part virée au résultat (777) =
+                   montant × dotations du mois / reste à amortir du bien financé
+                   (toutes les immobilisations si aucun bien désigné) ; solde viré
+                   à la cession du bien ; hors CAF, non encaissée (CGI art. 42 septies)
+  Aide au démarrage, subvention d'exploitation, autre : subvention d'exploitation
+                   (74) au mois d'obtention, dans l'EBE
+  Prêt d'honneur : apport en compte courant du dirigeant
+Franchise en base de TVA : TVA des immobilisations dans leur coût (amortie, payée TTC)
 Fréquence PERSONNALISEE : même répartition au compte de résultat et en trésorerie
 Ratios : délais sur la durée réelle de l'exercice (mois × 365 / 12) ;
          stock / achats consommés ; dettes fournisseurs TTC / achats TTC

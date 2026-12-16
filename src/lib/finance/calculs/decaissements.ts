@@ -240,8 +240,9 @@ export function calcDecaissements(
       const yk3: Yk3 = zeroYk3(nMoisCtx);
       // En trésorerie on décaisse TTC : la TVA récupérable se résorbe via la déclaration TVA (decTVA),
       // la TVA non-récupérable est définitivement perdue — dans les deux cas le flux de caisse est TTC.
-      // Exonérée : aucune TVA facturée → décaissement HT.
-      const coefTVA = isFranchise || immo.typeTva === "EXONEREE" ? 1 : 1 + n(immo.tauxTVA ?? 0) / 100;
+      // Exonérée : aucune TVA facturée → décaissement HT. En franchise, la TVA est
+      // payée au fournisseur (et non récupérable) : décaissement TTC.
+      const coefTVA = immo.typeTva === "EXONEREE" ? 1 : 1 + n(immo.tauxTVA ?? 0) / 100;
       addToYk3(yk3, new Date(immo.dateAcquisition), n(immo.montantHT) * coefTVA, yearStarts);
       return { immo, yk3 };
     });

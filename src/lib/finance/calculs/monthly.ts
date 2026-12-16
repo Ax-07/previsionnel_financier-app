@@ -26,7 +26,12 @@ import { seriesAutresFlux, type AutreFluxRow } from "@/lib/finance/calculs/autre
 import { seriesCreditBail } from "@/lib/finance/calculs/credit-bail";
 import { moisCessionParImmo, resoudreCessions } from "@/lib/finance/calculs/cessions";
 import { regularisations, seriesPrets } from "@/lib/finance/calculs/divers-bilan";
-import { quotePartSubventionsMensuelle } from "@/lib/finance/calculs/subventions";
+import {
+  dateComptableSubvention,
+  estAideExploitation,
+  quotePartSubventionsMensuelle,
+  subventionsActives,
+} from "@/lib/finance/calculs/subventions";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -283,6 +288,8 @@ export interface MonthlyCalcResult {
   margeGlobale: MonthlyAcc;
   chargesExtTotal: MonthlyAcc;
   valeurAjoutee: MonthlyAcc;
+  /** Aides du module Financement en subventions d'exploitation (incluses dans subventions). */
+  aidesSubventions: MonthlyAcc;
   subventions: MonthlyAcc;
   ebe: MonthlyAcc;
 
@@ -823,7 +830,23 @@ export function buildMonthlyCalc(
   // ── SIG ───────────────────────────────────────────────────────────────────
 
   function buildMonthlySig() {
-    const subventionsAcc = simpleUniform(data.subventionsExploitation);
+    // Aides du module Financement (aide au démarrage, autre…) : subventions
+    // d'exploitation (PCG 74) au mois de leur obtention
+    const aidesAcc = emptyAcc();
+    for (const s of subventionsActives(data.subventions)) {
+      if (!estAideExploitation(s)) continue;
+      const d = dateComptableSubvention(s);
+      const r = d
+        ? ykAndMonthIdx(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)
+        : null;
+      if (r) aidesAcc[r.yk][r.idx]! += n(s.montant);
+    }
+    const subvExplSaisies = simpleUniform(data.subventionsExploitation);
+    const subventionsAcc: MonthlyAcc = {
+      y1: sumSeries(subvExplSaisies.y1, aidesAcc.y1),
+      y2: sumSeries(subvExplSaisies.y2, aidesAcc.y2),
+      y3: sumSeries(subvExplSaisies.y3, aidesAcc.y3),
+    };
     const valeurAjouteeAcc: MonthlyAcc = {
       // VA = marge + production immobilisée − consommations en provenance des tiers (PCG)
       y1: margeGlobaleAcc.y1.map((v, i) => v + (prodImmoAcc.y1[i] ?? 0) - (chargesExternesAcc.y1[i] ?? 0)),
@@ -840,10 +863,10 @@ export function buildMonthlyCalc(
           (subventionsAcc[yk][i] ?? 0);
       }
     }
-    return { subventionsAcc, valeurAjouteeAcc, ebeAcc };
+    return { subventionsAcc, aidesAcc, valeurAjouteeAcc, ebeAcc };
   }
 
-  const { subventionsAcc, valeurAjouteeAcc, ebeAcc } = buildMonthlySig();
+  const { subventionsAcc, aidesAcc, valeurAjouteeAcc, ebeAcc } = buildMonthlySig();
 
   // ── Amortissements, provisions, autres produits & résultat d'exploitation ──
 
@@ -984,7 +1007,7 @@ export function buildMonthlyCalc(
       const ex1 = anneeDebut * 12 + moisDebut;
       const debuts = [ex1, ex1 + nMoisCtx.y1, ex1 + nMoisCtx.y1 + nMoisCtx.y2];
       const qp = quotePartSubventionsMensuelle(
-        data.subventions ?? [], data.immobilisations, grilleExercices(anneeDebut, moisDebut, nMoisCtx),
+        data.subventions ?? [], data.immobilisations, grilleExercices(anneeDebut, moisDebut, nMoisCtx), moisCessionImmo,
       );
       for (const [m, v] of qp) {
         for (let e = 0; e < 3; e++) {
@@ -1092,6 +1115,7 @@ export function buildMonthlyCalc(
     margeGlobale: margeGlobaleAcc,
     valeurAjoutee: valeurAjouteeAcc,
     subventions: subventionsAcc,
+    aidesSubventions: aidesAcc,
     ebe: ebeAcc,
     dotationsAmort: dotationsAmortAcc,
     dotationsParImmo,

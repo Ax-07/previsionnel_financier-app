@@ -95,6 +95,13 @@ export function buildFinCalc(
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
+  // Franchise en base de TVA : la TVA payée sur les immobilisations n'est pas
+  // récupérable ; elle fait partie du coût (PCG art. 213-8), amorti et décaissé TTC.
+  if (d.scenario?.parametres?.regimeTVA === "FRANCHISE") {
+    d.immobilisations = d.immobilisations.map((i) =>
+      i.typeTva === "EXONEREE" ? i : { ...i, typeTva: "NON_RECUPERABLE" },
+    );
+  }
 
   const existingCalendar =
     typeof d.calendar?.dateToSlot === "function" ? d.calendar : null;
@@ -177,6 +184,7 @@ export function buildFinCalc(
   const services = sum(mc.services);
   const chargesExternes = sum(mc.chargesExternes);
   const subventions = sum(mc.subventions);
+  const aidesSubventions = sum(mc.aidesSubventions);
   const impotsTaxes = sum(mc.impotsTaxes);
   const salairesBruts = sum(mc.salairesBruts);
   const chargesPatronales = sum(mc.chargesPatronales);
@@ -303,6 +311,7 @@ export function buildFinCalc(
     produitsCession,
     vncCession,
     subventions,
+    aidesSubventions,
     impotsTaxes,
     chargesPersonnel,
     valeurAjoutee,

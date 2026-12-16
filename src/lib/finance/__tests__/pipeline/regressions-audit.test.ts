@@ -684,6 +684,18 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
     subventions: [subvention()],
   }),
   "aide au démarrage": scenario({ subventions: [subvention({ type: "AIDE_DEMARRAGE", montant: 4000 })] }),
+  "aide obtenue en décembre, encaissée l'année suivante": scenario({
+    subventions: [subvention({ type: "AIDE_DEMARRAGE", dateObtention: "2026-12-01", dateEncaissement: "2027-03-01" })],
+  }),
+  "subvention liée à un bien cédé, encaissée l'année suivante": scenario({
+    immobilisations: [IMMO_CEDEE],
+    cessionsImmobilisations: [cession()],
+    subventions: [subvention({ immobilisationId: IMMO_CEDEE.id, dateObtention: "2026-11-01", dateEncaissement: "2027-01-15" })],
+  }),
+  "franchise de TVA avec immobilisation": scenario({
+    immobilisations: [immo({ dateAcquisition: new Date("2026-02-01") })],
+    scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres, regimeTVA: "FRANCHISE" } },
+  }),
   "immobilisation en dégressif": scenario({ immobilisations: [immo({ modeAmortissement: "DEGRESSIF", dureeAmortissement: 5 })] }),
   "emprunt avec assurance": scenario({ emprunts: [emprunt({ tauxAssurance: 0.36 })] }),
   "charges et impôts désactivés": scenario({

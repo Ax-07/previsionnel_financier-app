@@ -26,6 +26,10 @@ model Subvention {
   dateEncaissement DateTime?
   description      String?
   imposable        Boolean        @default(false)
+  /// Immobilisation financée (subvention d'investissement) : la quote-part virée
+  /// au résultat suit son amortissement. Sans lien : toutes les immobilisations.
+  immobilisationId String?
+  actif            Boolean        @default(true)
   hypothese         HypotheseType @default(COMMUNE)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt

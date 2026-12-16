@@ -103,6 +103,8 @@ export default function SaisieTab({ dossierId }: SaisieTabProps) {
                 dossierId={dossierId}
                 apports={data.apports}
                 emprunts={data.emprunts}
+                subventions={data.subventions}
+                immobilisations={data.immobilisations}
                 dateDebutExerciceN={data.entreprise?.dateDebutExerciceN}
               />
             </TabsContent>

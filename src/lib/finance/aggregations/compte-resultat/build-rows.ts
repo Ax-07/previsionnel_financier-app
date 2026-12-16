@@ -151,7 +151,13 @@ export function buildCRTree(
     node("ca", "Chiffre d'affaires", ca, "subtotal"),
 
     ...(nonZero(fc.prodImmo) ? [node("prod_immo", "Productions immobilisées", fc.prodImmo, "normal", undefined, true)] : []),
-    ...(nonZero(fc.subventions) ? [node("subventions_expl", "Subventions d'exploitation", fc.subventions, "normal", undefined, true)] : []),
+    ...(nonZero(fc.subventions)
+      ? [node("subventions_expl", "Subventions d'exploitation", fc.subventions, "normal",
+          nonZero(fc.aidesSubventions)
+            ? [node("aides_subventions", "dont aides du plan de financement", fc.aidesSubventions, "normal")]
+            : undefined,
+          true)]
+      : []),
     ...(nonZero(fc.reprises) ? [node("reprises", "Reprises sur provisions", fc.reprises, "normal", childNodes(reprisesRows, "reprises"), true)] : []),
     ...(nonZero(fc.transferts) ? [node("transferts", "Transferts de charges", fc.transferts, "normal", undefined, true)] : []),
     ...(nonZero(fc.autresProdGestion) ? [node("autres_prod_gestion", "Autres produits de gestion courante", fc.autresProdGestion, "normal", undefined, true)] : []),

@@ -26,6 +26,7 @@ export type FinKey = YearKey4;
 // ── Helpers de construction des lignes ───────────────────────────────────────
 
 import type { AmountValue } from "@/lib/finance/aggregations/helpers/shared-helpers";
+import { dateComptableSubvention, estSubventionInvestissement, subventionsActives } from "@/lib/finance/calculs/subventions";
 import { fluxLigneEcheancier, type LigneEcheancierFlux } from "@/lib/finance/calculs/emprunts";
 import { coutAcquisitionImmo, immosSansDecaissement } from "@/lib/finance/calculs/amortissements";
 import { resoudreCessions } from "@/lib/finance/calculs/cessions";
@@ -233,21 +234,21 @@ if (immo.nature === "INCORPOREL") {
 }
 
 /**
- * Calcule les subventions d'investissement (hors prêts d'honneur) par exercice.
- * Les prêts d'honneur sont traités dans buildApportsData (apportsCC).
- * Les subventions SUBVENTION_INVESTISSEMENT, AIDE_DEMARRAGE, AUTRE sont
- * des ressources du plan de financement, encaissées à leur date d'obtention/encaissement.
+ * Subventions d'investissement par exercice, à leur date d'obtention : ressource
+ * du plan de financement (l'écart avec l'encaissement passe par la variation du
+ * BFR, via les subventions à recevoir). Les aides d'exploitation sont dans la CAF ;
+ * les prêts d'honneur dans les apports en comptes courants.
  */
 export function buildSubventionsInvestData(
-  subventions: { type: string; montant: unknown; dateEncaissement?: Date | string | null; dateObtention?: Date | string | null }[],
+  subventions: ScenarioFinData["subventions"],
   toKey: (date: Date | string) => FinKey | null,
 ): Record<FinKey, number> {
   const result: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
-  for (const subv of subventions) {
-    if (subv.type === "PRET_HONNEUR") continue; // déjà dans apportsCC
-    const dateRef = subv.dateEncaissement ?? subv.dateObtention;
-    if (!dateRef) continue;
-    const k = toKey(dateRef);
+  for (const subv of subventionsActives(subventions)) {
+    if (!estSubventionInvestissement(subv)) continue;
+    const d = dateComptableSubvention(subv);
+    if (!d) continue;
+    const k = toKey(d);
     if (!k) continue;
     result[k] += n(subv.montant);
   }

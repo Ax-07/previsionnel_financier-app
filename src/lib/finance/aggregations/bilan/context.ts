@@ -56,8 +56,6 @@ export interface BilanContext {
   reportANouveau: YearAcc;
   /** Subventions d'investissement nettes des quotes-parts virées au résultat. */
   subventionsInvest: YearAcc;
-  /** Autres aides non remboursables (aide au démarrage, autre). */
-  autresAides: YearAcc;
   capitauxPropres: YearAcc;
   disponibilites: YearAcc;
   decouvert: YearAcc;
@@ -133,8 +131,10 @@ export function buildBilanContext(
   const subventions = subventionsAuBilan(
     data.subventions ?? [], fc.quotePartSubventions, { y1: exBorne1, y2: exBorne2, y3: exBorne3 },
   );
-  const { capitalSocial, comptesCoursants, reportANouveau, subventionsInvest, autresAides, capitauxPropres } =
-    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture, incorporations, subventions);
+  const { capitalSocial, comptesCoursants, reportANouveau, subventionsInvest, capitauxPropres } =
+    calcCapitauxPropres(
+      apportsCapital, apportsCC, fc.resNet, capitauxOuverture, incorporations, subventions.subventionsInvest,
+    );
   const { encFluxNonPLCumul: encFluxHorsCessions, decFluxNonPLCumul } = calcFluxNonPLCumul(
     data,
     exBorne1,
@@ -156,9 +156,9 @@ export function buildBilanContext(
   const totalDettesExploitation: YearAcc = bfr.totalRessources;
   const chargesConstateesAvance: YearAcc = bfr.chargesConstateesAvance;
   const stocksCumul: YearAcc = {
-    y1: stocks.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1,
-    y2: stocks.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2,
-    y3: stocks.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3,
+    y1: stocks.y1 + creditTVA.y1 + creancesClients.y1 + chargesConstateesAvance.y1 + bfr.subventionsARecevoir.y1,
+    y2: stocks.y2 + creditTVA.y2 + creancesClients.y2 + chargesConstateesAvance.y2 + bfr.subventionsARecevoir.y2,
+    y3: stocks.y3 + creditTVA.y3 + creancesClients.y3 + chargesConstateesAvance.y3 + bfr.subventionsARecevoir.y3,
   };
 
   const { disponibilites, decouvert } = calcTresorerieBilan({
@@ -204,7 +204,6 @@ export function buildBilanContext(
     comptesCoursants,
     reportANouveau,
     subventionsInvest,
-    autresAides,
     capitauxPropres,
     disponibilites,
     decouvert,
