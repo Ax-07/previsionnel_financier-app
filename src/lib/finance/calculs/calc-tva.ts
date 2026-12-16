@@ -323,7 +323,7 @@ export function calcTVA(
       tvaDeductibleCharges[yk] = sumSeries(tvaDeductibleCharges[yk], sumSeries(charges.tva[yk], creditBail.tva[yk]));
     }
     // Cessions : TVA collectée sur le prix de vente (si un taux est saisi)
-    for (const c of resoudreCessions(data, data.calendar?.dateDebut ?? new Date(data.dateDemarrage))) {
+    for (const c of resoudreCessions(data, data.calendar?.dateDebut ?? new Date(data.dateDemarrage), data.calendar?.dureesMois)) {
       const r = slot(c.date);
       if (!r.yk || r.mi < 0 || r.mi >= nMoisCtx[r.yk]) continue;
       const serie = [...tvaCollectee[r.yk]];

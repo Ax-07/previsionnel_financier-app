@@ -152,6 +152,11 @@ function pca(o: Record<string, unknown> = {}) {
     nature: "CLIENTS", montantN: 3000, montantN1: 0, montantN2: 0, ...o };
 }
 
+function subvention(o: Record<string, unknown> = {}) {
+  return { id: `s-${Math.random()}`, libelle: "Subvention région", hypothese: "COMMUNE", type: "SUBVENTION_INVESTISSEMENT",
+    montant: 6000, dateObtention: "2026-02-01", dateEncaissement: "2026-05-01", imposable: true, ...o };
+}
+
 /** Scénario avec exercices de durées données (1er exercice démarrant le 1er septembre 2026). */
 function exercices(dureeY1: number, overrides: Record<string, unknown> = {}): ScenarioFinData {
   const debut = new Date("2026-09-01");
@@ -337,8 +342,8 @@ describe("Immobilisations et actifs sans décaissement", () => {
 
   it("TVA non récupérable : amortissement calculé sur le coût TTC", () => {
     const fc = buildFinCalc(scenario({ immobilisations: [immo({ typeTva: "NON_RECUPERABLE" })] }), DATE_DEMARRAGE);
-    // 14 400 € TTC sur 36 mois, 6 mois en Y1 (juillet → décembre)
-    expect(fc.dotationsAmort.y1).toBeCloseTo(2400, 2);
+    // 14 400 € TTC sur 36 mois = 400 €/mois ; du 15/07 : 16/30 de juillet + 5 mois
+    expect(fc.dotationsAmort.y1).toBeCloseTo(400 * (16 / 30 + 5), 2);
   });
 
   it("immobilisation exonérée : décaissement HT", () => {
@@ -666,6 +671,21 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
   "1er exercice de 18 mois": exercices(18, {
     services: [ligne({ montantN: 18000, montantN1: 12000, montantN2: 12000, frequence: "SEMESTRIELLE", tauxTVA: 20, detailCalc: null })],
   }),
+  // Mineures (M1 à M10)
+  "impôts et taxes sans date": scenario({ impotsTaxes: [ligne()] }),
+  "impôts et taxes datés, dont un payé après la clôture": scenario({
+    impotsTaxes: [ligne({ dateN: "2026-12-15", dateN1: "2028-02-15", dateN2: "2028-10-15" })],
+  }),
+  "charge à répartition personnalisée": scenario({
+    services: [ligne({ frequence: "PERSONNALISEE", tauxTVA: 20, detailCalc: { saisonnaliteCA: { N: [0, 0, 50, 0, 0, 0, 0, 0, 50, 0, 0, 0], N1: [100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], N2: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100] } } })],
+  }),
+  "subvention d'investissement et immobilisation": scenario({
+    immobilisations: [immo({ dateAcquisition: new Date("2026-03-01") })],
+    subventions: [subvention()],
+  }),
+  "aide au démarrage": scenario({ subventions: [subvention({ type: "AIDE_DEMARRAGE", montant: 4000 })] }),
+  "immobilisation en dégressif": scenario({ immobilisations: [immo({ modeAmortissement: "DEGRESSIF", dureeAmortissement: 5 })] }),
+  "emprunt avec assurance": scenario({ emprunts: [emprunt({ tauxAssurance: 0.36 })] }),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],

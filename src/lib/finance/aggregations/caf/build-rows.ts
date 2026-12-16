@@ -28,7 +28,11 @@ export function buildCafRows(
     autofinancement,
     dotationsParImmoAcc,
     capitalRembourseParEmprunt,
+    produitsCession,
+    vncCession,
+    quotePartSubventions,
   } = fc;
+  const nz = (v: { y1: number; y2: number; y3: number }) => v.y1 !== 0 || v.y2 !== 0 || v.y3 !== 0;
 
   // ── Enfants : dotations aux amortissements par immobilisation ─────────────
   const dotationsAmortChildren: CafRow[] = dotationsParImmoAcc
@@ -91,6 +95,11 @@ export function buildCafRows(
       : []),
     ...(reprises.y1 !== 0 || reprises.y2 !== 0 || reprises.y3 !== 0
       ? [mkRow("reprises", "Reprises sur provisions", "−", "normal", reprises, { children: reprisesChildren })]
+      : []),
+    ...(nz(vncCession) ? [mkRow("vnc_cession", "Valeur nette des immobilisations cédées", "+", "normal", vncCession)] : []),
+    ...(nz(produitsCession) ? [mkRow("produits_cession", "Produits de cession d'immobilisations", "−", "normal", produitsCession)] : []),
+    ...(nz(quotePartSubventions)
+      ? [mkRow("quote_part_subventions", "Quote-part des subventions virée au résultat", "−", "normal", quotePartSubventions)]
       : []),
     mkRow("caf_brute", "Capacité d'autofinancement (CAF)", "=", "highlight", cafBrute),
     ...(remboursementCapital.y1 !== 0 || remboursementCapital.y2 !== 0 || remboursementCapital.y3 !== 0

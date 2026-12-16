@@ -269,7 +269,7 @@ function calcDettesPersonnelTNS(
  */
 export function calcBfr(
   data: ScenarioFinData,
-  fc: Pick<FinCalcResult, "stockFinal" | "tva" | "moisDebut" | "isParAnnee">,
+  fc: Pick<FinCalcResult, "stockFinal" | "tva" | "moisDebut" | "isParAnnee" | "exBorne1" | "exBorne2" | "exBorne3">,
 ): BfrCalcResult {
   const { isIS, activites, fournitures, services, scenario } = data;
   const _exercices = data.scenario.parametres?.exercices ?? [];
@@ -477,16 +477,19 @@ export function calcBfr(
   };
 
   // ── Dettes fiscales et sociales ──────────────────────────────────────────
-  // Si l'impôt a une date précise (dateN), il est payé au mois exact dans le
-  // tableau → aucune dette résiduelle en fin d'exercice.
-  // Si pas de date → lissage uniforme → 1 mois d'encours (montant / nbMoisExercice).
-  let diY1 = 0, diY2 = 0, diY3 = 0;
-  for (const impot of data.impotsTaxes.filter((i) => i.actif !== false)) {
-    if (!impot.dateN)  diY1 += n(impot.montantN  ?? 0) / nMoisCtx.y1;
-    if (!impot.dateN1) diY2 += n(impot.montantN1 ?? 0) / nMoisCtx.y2;
-    if (!impot.dateN2) diY3 += n(impot.montantN2 ?? 0) / nMoisCtx.y3;
+  // Impôts et taxes : sans date, payés chaque mois au rythme de la charge (aucune
+  // dette) ; avec une date, la dette est le montant de l'exercice payé après sa
+  // clôture.
+  const dettesImpots: YearAcc4 = { y0: 0, y1: 0, y2: 0, y3: 0 };
+  {
+    const bornes = { y1: fc.exBorne1, y2: fc.exBorne2, y3: fc.exBorne3 };
+    for (const impot of data.impotsTaxes.filter((i) => i.actif !== false)) {
+      const lignes = [["y1", impot.dateN, impot.montantN], ["y2", impot.dateN1, impot.montantN1], ["y3", impot.dateN2, impot.montantN2]] as const;
+      for (const [yk, date, montant] of lignes) {
+        if (date && new Date(date) >= bornes[yk]) dettesImpots[yk] += n(montant ?? 0);
+      }
+    }
   }
-  const dettesImpots: YearAcc4 = { y0: 0, y1: diY1, y2: diY2, y3: diY3 };
 
   // Dettes personnel (salariés + dirigeants + TNS + taxes sur salaires).
   const { y1: dpY1, y2: dpY2, y3: dpY3 } = calcDettesPersonnelTNS(data, fc.moisDebut);

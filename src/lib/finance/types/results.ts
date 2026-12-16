@@ -57,6 +57,8 @@ export interface FinCalcCharges {
   fournitures: YearAcc;
   /** Redevances de crédit-bail HT (charges externes). */
   creditBail: YearAcc;
+  /** Assurance emprunteur (incluse dans chargesExternes, PCG 616). */
+  assuranceEmprunts: YearAcc;
   /** Régularisations de fin d'exercice (variations), incluses dans les totaux. */
   regulCA: YearAcc;
   regulChargesExt: YearAcc;
@@ -114,6 +116,8 @@ export interface FinCalcResultats {
   autresChargesFinancieres: YearAcc;
   resFin: YearAcc;
   resCourant: YearAcc;
+  /** Quote-part des subventions d'investissement virée au résultat (dans resExcep). */
+  quotePartSubventions: YearAcc;
   resExcep: YearAcc;
   ajustementNet: YearAcc;
   isParAnnee: YearAcc;

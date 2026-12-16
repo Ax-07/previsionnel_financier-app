@@ -18,7 +18,7 @@
 
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n } from "@/lib/finance/utils";
-import { amortCumuleAvant, coutAcquisitionImmo } from "@/lib/finance/calculs/amortissements";
+import { amortCumuleAvant, coutAcquisitionImmo, grilleExercices } from "@/lib/finance/calculs/amortissements";
 
 export interface CessionResolue {
   id: string;
@@ -50,7 +50,9 @@ function normaliser(s: string | null | undefined): string {
 export function resoudreCessions(
   data: Partial<Pick<ScenarioFinData, "cessionsImmobilisations">> & Pick<ScenarioFinData, "immobilisations">,
   dateDebut: Date,
+  dureesMois?: { y1: number; y2: number; y3: number },
 ): CessionResolue[] {
+  const grille = grilleExercices(dateDebut.getFullYear(), dateDebut.getMonth(), dureesMois);
   const dejaCedees = new Set<string>();
   const out: CessionResolue[] = [];
   for (const c of data.cessionsImmobilisations ?? []) {
@@ -66,7 +68,7 @@ export function resoudreCessions(
     });
     if (immo) dejaCedees.add(immo.id);
     const vnc = immo
-      ? coutAcquisitionImmo(immo) - amortCumuleAvant(immo, moisAbsolu)
+      ? coutAcquisitionImmo(immo) - amortCumuleAvant(immo, moisAbsolu, grille)
       : Math.max(0, n(c.prixAchat) - n(c.dejaAmortie));
     out.push({
       id: c.id,

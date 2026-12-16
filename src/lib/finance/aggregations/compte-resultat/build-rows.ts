@@ -172,6 +172,7 @@ export function buildCRTree(
     ...(nonZero(fc.fournitures) ? [node("fournitures", "Fournitures consommables", fc.fournitures, "normal", childNodes(fournituresRows, "fournitures"), true)] : []),
     ...(nonZero(fc.services) ? [node("services", "Services extérieurs", fc.services, "normal", childNodes(servicesRows, "services"), true)] : []),
     ...(nonZero(fc.creditBail) ? [node("credit_bail", "Redevances de crédit-bail", fc.creditBail, "normal", undefined, true)] : []),
+    ...(nonZero(fc.assuranceEmprunts) ? [node("assurance_emprunts", "Assurance emprunteur", fc.assuranceEmprunts, "normal", undefined, true)] : []),
     ...(nonZero(fc.regulChargesExt) ? [node("regul_charges_ext", "Charges constatées d'avance / à payer (variation)", fc.regulChargesExt, "normal", undefined, true)] : []),
 
     node("charges_ext", "Charges externes (Total)", fc.chargesExternes, "subtotal"),
@@ -238,7 +239,7 @@ export function buildCRTree(
           [
             ...(interetsParEmprunt.length > 0
               ? [
-                node("charges_fin_interets", "Intérêts et assurances emprunts",
+                node("charges_fin_interets", "Intérêts des emprunts",
                   { y1: fc.interetsEmprunts.y1, y2: fc.interetsEmprunts.y2, y3: fc.interetsEmprunts.y3 },
                   "normal",
                   interetsParEmprunt.map((e, i) => ({
@@ -309,6 +310,9 @@ export function buildCRTree(
       : []),
     ...(nonZero(fc.produitsCession)
       ? [node("produits_cession", "Produits de cession d'immobilisations", fc.produitsCession, "normal", undefined, true)]
+      : []),
+    ...(nonZero(fc.quotePartSubventions)
+      ? [node("quote_part_subventions", "Quote-part des subventions d'investissement virée au résultat", fc.quotePartSubventions, "normal", undefined, true)]
       : []),
     ...(nonZero(fc.vncCession)
       ? [node("vnc_cession", "Valeur nette comptable des immobilisations cédées", fc.vncCession, "normal", undefined, true)]

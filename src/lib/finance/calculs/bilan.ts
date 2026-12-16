@@ -422,6 +422,8 @@ export interface CapitauxPropresResult {
   /** Cumul des résultats des exercices antérieurs (report à nouveau). */
   reportANouveau: YearAcc;
   capitauxPropres: YearAcc;
+  subventionsInvest: YearAcc;
+  autresAides: YearAcc;
 }
 
 /**
@@ -436,7 +438,13 @@ export function calcCapitauxPropres(
   capitauxOuverture: YearAcc = { y1: 0, y2: 0, y3: 0 },
   /** Incorporations de réserves cumulées : capital ↑, réserves ↓ (total inchangé). */
   incorporations: YearAcc = { y1: 0, y2: 0, y3: 0 },
+  /** Subventions d'investissement (nettes des quotes-parts virées) et autres aides. */
+  subventions: { subventionsInvest: YearAcc; autresAides: YearAcc } = {
+    subventionsInvest: { y1: 0, y2: 0, y3: 0 },
+    autresAides: { y1: 0, y2: 0, y3: 0 },
+  },
 ): CapitauxPropresResult {
+  const { subventionsInvest, autresAides } = subventions;
   const reportANouveau: YearAcc = {
     y1: -incorporations.y1,
     y2: resultatNet.y1 - incorporations.y2,
@@ -449,9 +457,12 @@ export function calcCapitauxPropres(
   };
 
   const capitauxPropres: YearAcc = {
-    y1: capitalSocial.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1 + capitauxOuverture.y1,
-    y2: capitalSocial.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2 + capitauxOuverture.y2,
-    y3: capitalSocial.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3 + capitauxOuverture.y3,
+    y1: capitalSocial.y1 + apportsCC.y1 + reportANouveau.y1 + resultatNet.y1 + capitauxOuverture.y1
+      + subventionsInvest.y1 + autresAides.y1,
+    y2: capitalSocial.y2 + apportsCC.y2 + reportANouveau.y2 + resultatNet.y2 + capitauxOuverture.y2
+      + subventionsInvest.y2 + autresAides.y2,
+    y3: capitalSocial.y3 + apportsCC.y3 + reportANouveau.y3 + resultatNet.y3 + capitauxOuverture.y3
+      + subventionsInvest.y3 + autresAides.y3,
   };
 
   return {
@@ -459,6 +470,8 @@ export function calcCapitauxPropres(
     capitalSocial,
     comptesCoursants: apportsCC,
     reportANouveau,
+    subventionsInvest,
+    autresAides,
     capitauxPropres,
   };
 }

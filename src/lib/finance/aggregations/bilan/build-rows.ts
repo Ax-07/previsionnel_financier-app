@@ -31,6 +31,8 @@ export function buildBilanRows(
     capitauxOuverture,
     comptesCoursants,
     reportANouveau,
+    subventionsInvest,
+    autresAides,
     capitauxPropres,
     disponibilites,
     decouvert,
@@ -96,6 +98,8 @@ export function buildBilanRows(
     mkRow("comptes_courants", "Comptes courants associés", "normal", comptesCoursants, { hideIfZero: true }),
     mkRow("report_a_nouveau", "Réserves / Report à nouveau", "normal", reportANouveau, { hideIfZero: true }),
     mkRow("resultat_exercice", "Résultat de l'exercice", "normal", fc.resNet),
+    mkRow("subventions_invest", "Subventions d'investissement", "normal", subventionsInvest, { hideIfZero: true }),
+    mkRow("autres_aides", "Autres aides reçues", "normal", autresAides, { hideIfZero: true }),
     mkRow("capitaux_propres", "Total capitaux propres", "subtotal", capitauxPropres),
 
     ...(provisionsCumul.y1 + provisionsCumul.y2 + provisionsCumul.y3 !== 0

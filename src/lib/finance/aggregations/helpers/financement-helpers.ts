@@ -319,7 +319,7 @@ export function buildFinancementBase(
   const caf: Record<FinKey, number> = { y0: 0, y1: fc.caf.y1, y2: fc.caf.y2, y3: fc.caf.y3 };
   // Cessions d'immobilisations : prix de vente HT (la CAF exclut le résultat de cession)
   const cessionsImmo: Record<FinKey, number> = { y0: 0, y1: 0, y2: 0, y3: 0 };
-  for (const c of resoudreCessions(data, fc.calendar.dateDebut)) {
+  for (const c of resoudreCessions(data, fc.calendar.dateDebut, fc.calendar.dureesMois)) {
     const k = toKey(c.date);
     if (k) cessionsImmo[k] += c.prixVenteHT;
   }

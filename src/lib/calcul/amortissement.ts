@@ -6,7 +6,7 @@
 import type { LigneAmortissement } from "@/lib/schemas/investissement";
 
 function coefficientDegressif(duree: number): number {
-  // Cherche le coefficient en parcourant les seuils
+  // CGI art. 39 A : 1,25 (3-4 ans), 1,75 (5-6 ans), 2,25 (au-delà)
   if (duree <= 4) return 1.25;
   if (duree <= 6) return 1.75;
   return 2.25;
@@ -95,6 +95,8 @@ export function calculerAmortissementDegressif(params: {
   nbAnnees: number;
 }): LigneAmortissement[] {
   const { montantHT, duree, dateAcquisition, anneeDebut, nbAnnees } = params;
+  // Biens de moins de 3 ans : non éligibles au dégressif → plan linéaire
+  if (duree < 3) return calculerAmortissementLineaire(params);
   const coefficient = coefficientDegressif(duree);
   const tauxLineaire = 1 / duree;
   const tauxDegressif = tauxLineaire * coefficient;

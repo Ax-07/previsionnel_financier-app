@@ -14,6 +14,7 @@
  * @module aggregations/bilan/context
  */
 
+import { subventionsAuBilan } from "@/lib/finance/calculs/subventions";
 import { resoudreCessions } from "@/lib/finance/calculs/cessions";
 import { encoursPrets, incorporationsCumulees, seriesReductionsCapital } from "@/lib/finance/calculs/divers-bilan";
 import type { FinCalcResult } from "@/lib/finance/calculs";
@@ -53,6 +54,10 @@ export interface BilanContext {
   capitauxOuverture: YearAcc;
   comptesCoursants: YearAcc;
   reportANouveau: YearAcc;
+  /** Subventions d'investissement nettes des quotes-parts virées au résultat. */
+  subventionsInvest: YearAcc;
+  /** Autres aides non remboursables (aide au démarrage, autre). */
+  autresAides: YearAcc;
   capitauxPropres: YearAcc;
   disponibilites: YearAcc;
   decouvert: YearAcc;
@@ -91,7 +96,7 @@ export function buildBilanContext(
   const { anneeDebut, moisDebut, exBorne1, exBorne2, exBorne3 } = fc;
 
   const bfr = calcBfr(data, fc);
-  const cessions = resoudreCessions(data, fc.calendar.dateDebut);
+  const cessions = resoudreCessions(data, fc.calendar.dateDebut, fc.calendar.dureesMois);
   const immos = calcImmosBilan(
     data,
     anneeDebut,
@@ -125,8 +130,11 @@ export function buildBilanContext(
   // Actifs antérieurs au prévisionnel cédés : capitaux d'ouverture = leur VNC
   const vncAnterieurs = cessions.filter((c) => !c.immoId).reduce((a, c) => a + c.vnc, 0);
   const capitauxOuverture: YearAcc = { y1: vncAnterieurs, y2: vncAnterieurs, y3: vncAnterieurs };
-  const { capitalSocial, comptesCoursants, reportANouveau, capitauxPropres } =
-    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture, incorporations);
+  const subventions = subventionsAuBilan(
+    data.subventions ?? [], fc.quotePartSubventions, { y1: exBorne1, y2: exBorne2, y3: exBorne3 },
+  );
+  const { capitalSocial, comptesCoursants, reportANouveau, subventionsInvest, autresAides, capitauxPropres } =
+    calcCapitauxPropres(apportsCapital, apportsCC, fc.resNet, capitauxOuverture, incorporations, subventions);
   const { encFluxNonPLCumul: encFluxHorsCessions, decFluxNonPLCumul } = calcFluxNonPLCumul(
     data,
     exBorne1,
@@ -195,6 +203,8 @@ export function buildBilanContext(
     capitauxOuverture,
     comptesCoursants,
     reportANouveau,
+    subventionsInvest,
+    autresAides,
     capitauxPropres,
     disponibilites,
     decouvert,

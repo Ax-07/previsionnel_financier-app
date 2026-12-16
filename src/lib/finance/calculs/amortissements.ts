@@ -55,31 +55,130 @@ export function immosSansDecaissement(
   return out;
 }
 
-type ImmoAmortInput = {
+export type ImmoAmortInput = {
   modeAmortissement: string;
   montantHT: unknown;
   tauxTVA?: unknown;
   typeTva?: string | null;
   dureeAmortissement: unknown;
   dateAcquisition: unknown;
-  lignesAmortissement: LigneRow[];
+  /** Plan stocké en base (affichage du formulaire) : non utilisé par le moteur. */
+  lignesAmortissement?: readonly LigneRow[];
 };
 
+// ── Plan d'amortissement mensuel (source unique) ─────────────────────────────
+
 /**
- * Distribue les dotations d'amortissement d'une immobilisation vers les 3
- * exercices fiscaux, en respectant le mode réel (AUCUN / LINEAIRE / DEGRESSIF).
+ * Grille des exercices : début de l'exercice N (mois absolu = année × 12 + mois
+ * 0-based) et durées en mois des exercices N, N+1, N+2. Avant N et après N+2,
+ * les exercices sont supposés de 12 mois.
+ */
+export interface GrilleExercices {
+  debut: number;
+  durees: readonly number[];
+}
+
+export function grilleExercices(
+  anneeDebut: number,
+  moisDebut: number,
+  nMois?: { y1: number; y2: number; y3: number },
+): GrilleExercices {
+  const d = nMois ?? { y1: 12, y2: 12, y3: 12 };
+  return { debut: anneeDebut * 12 + moisDebut, durees: [d.y1, d.y2, d.y3] };
+}
+
+/** Exercice (début en mois absolu, durée en mois) qui contient le mois `abs`. */
+function exerciceContenant(abs: number, g: GrilleExercices): { start: number; len: number } {
+  let s = g.debut;
+  if (abs < s) {
+    const k = Math.ceil((s - abs) / 12);
+    return { start: s - 12 * k, len: 12 };
+  }
+  for (const len of g.durees) {
+    if (abs < s + len) return { start: s, len };
+    s += len;
+  }
+  return { start: s + 12 * Math.floor((abs - s) / 12), len: 12 };
+}
+
+/**
+ * Coefficient du dégressif fiscal (CGI art. 39 A) : 1,25 pour 3 et 4 ans,
+ * 1,75 pour 5 et 6 ans, 2,25 au-delà. Les biens de moins de 3 ans ne sont pas
+ * éligibles (renvoie 0 : amortissement linéaire).
+ */
+export function coefficientDegressifFiscal(dureeAns: number): number {
+  if (dureeAns < 3) return 0;
+  if (dureeAns <= 4) return 1.25;
+  if (dureeAns <= 6) return 1.75;
+  return 2.25;
+}
+
+/**
+ * Dotations mensuelles d'une immobilisation (mois absolu → dotation), sur toute
+ * sa durée, sur la base du coût d'acquisition (TVA non récupérable incluse).
  *
- * - **AUCUN**    → retourne zéro
- * - **LINEAIRE** → taux mensuel constant `montantHT / (durée × 12)` sur toute
- *                  la durée depuis la date d'acquisition
- * - **DEGRESSIF** → distribue les `lignesAmortissement` stockées en base sur les
- *                   mois calendaires réels (début = mois d'acquisition, fin =
- *                   mois de fin réel), puis mappe vers y1/y2/y3 selon l'exercice
- *                   fiscal démarrant à `moisDebut`
- *
- * @param immo       – immobilisation avec ses lignesAmortissement
- * @param anneeDebut – année civile de démarrage du prévisionnel
- * @param moisDebut  – mois de démarrage de l'exercice fiscal (0 = jan)
+ * - **Linéaire** : prorata temporis en jours (convention de 30 jours par mois,
+ *   360 par an) à partir de la date d'acquisition, jour inclus. Le reliquat du
+ *   1er mois est amorti le mois suivant la fin de la durée.
+ * - **Dégressif** : calculé par exercice. 1er exercice : prorata en mois à
+ *   partir du 1er jour du mois d'acquisition. Exercices suivants : VNC × taux,
+ *   proportionnel à la durée de l'exercice, avec bascule en linéaire quand
+ *   VNC / durée restante devient supérieure. Le plan se termine à la fin de la
+ *   durée d'usage (le 1er exercice compte pour sa durée entière). Dotation de
+ *   l'exercice répartie uniformément sur ses mois. Durée < 3 ans → linéaire.
+ * - **Aucun** ou durée nulle : aucune dotation.
+ */
+export function planAmortMensuel(immo: ImmoAmortInput, grille: GrilleExercices): Map<number, number> {
+  const plan = new Map<number, number>();
+  if (immo.modeAmortissement === "AUCUN") return plan;
+  const dur = n(immo.dureeAmortissement);
+  const montant = coutAcquisitionImmo(immo);
+  if (dur <= 0 || montant <= 0) return plan;
+  const dAcq = new Date(String(immo.dateAcquisition));
+  if (isNaN(dAcq.getTime())) return plan;
+  const acq = dAcq.getFullYear() * 12 + dAcq.getMonth();
+  const add = (m: number, v: number) => { if (v !== 0) plan.set(m, (plan.get(m) ?? 0) + v); };
+
+  const coef = immo.modeAmortissement === "DEGRESSIF" ? coefficientDegressifFiscal(dur) : 0;
+  if (coef === 0) {
+    const totalMois = Math.round(dur * 12);
+    const dm = montant / totalMois;
+    const f1 = (30 - Math.min(dAcq.getDate(), 30) + 1) / 30;
+    add(acq, dm * f1);
+    for (let k = 1; k < totalMois; k++) add(acq + k, dm);
+    if (f1 < 1) add(acq + totalMois, dm * (1 - f1));
+    return plan;
+  }
+
+  const taux = coef / dur;
+  let vnc = montant;
+  let restant = dur; // années d'usage restantes au début de l'exercice
+  let ex = exerciceContenant(acq, grille);
+  let premier = true;
+  for (let garde = 0; garde < 200 && vnc > 1e-6; garde++) {
+    const debut = premier ? acq : ex.start;
+    const moisActifs = ex.start + ex.len - debut;
+    let dot: number;
+    let nbMois = moisActifs;
+    if (!premier && restant <= ex.len / 12 + 1e-9) {
+      dot = vnc;
+      nbMois = Math.max(1, Math.min(ex.len, Math.ceil(restant * 12 - 1e-9)));
+    } else {
+      const tauxAnnuel = premier ? taux : Math.max(taux, 1 / restant);
+      dot = Math.min(vnc, vnc * tauxAnnuel * moisActifs / 12);
+    }
+    for (let k = 0; k < nbMois; k++) add(debut + k, dot / nbMois);
+    vnc -= dot;
+    restant -= ex.len / 12;
+    premier = false;
+    ex = { start: ex.start + ex.len, len: exerciceContenant(ex.start + ex.len, grille).len };
+  }
+  return plan;
+}
+
+/**
+ * Dotations d'amortissement d'une immobilisation par exercice (y1/y2/y3),
+ * à partir de `planAmortMensuel`.
  */
 export function distribuerAmortParExercice(
   immo: ImmoAmortInput,
@@ -87,96 +186,19 @@ export function distribuerAmortParExercice(
   moisDebut: number,
   nMoisCtx?: { y1: number; y2: number; y3: number },
 ): YearAcc {
-  const _nMois = nMoisCtx ?? { y1: 12, y2: 12, y3: 12 };
-  if (immo.modeAmortissement === "AUCUN") return { y1: 0, y2: 0, y3: 0 };
-
+  const g = grilleExercices(anneeDebut, moisDebut, nMoisCtx);
   const acc: YearAcc = { y1: 0, y2: 0, y3: 0 };
-  const dur = n(immo.dureeAmortissement);
-  const montant = coutAcquisitionImmo(immo);
-  const facteur = facteurCoutImmo(immo);
-  if (dur <= 0 || montant <= 0) return acc;
-
-  const dAcq = new Date(String(immo.dateAcquisition));
-  const acqYear = dAcq.getFullYear();
-  const acqMois = dAcq.getMonth(); // 0-based
-
-  /** Mappe un mois absolu (annee×12+mois) vers la clé y1/y2/y3. */
-  function addToExercice(absMonth: number, dotMois: number) {
-    const ex1S = anneeDebut * 12 + moisDebut;
-    const ex2S = ex1S + _nMois.y1;
-    const ex3S = ex2S + _nMois.y2;
-    const bounds: [number, number, string][] = [
-      [ex1S, ex2S, "y1"],
-      [ex2S, ex3S, "y2"],
-      [ex3S, ex3S + _nMois.y3, "y3"],
-    ];
-    for (const [start, end, key] of bounds) {
-      if (absMonth >= start && absMonth < end) {
-        (acc as Record<string, number>)[key]! += dotMois;
-        break;
-      }
+  const keys = ["y1", "y2", "y3"] as const;
+  for (const [m, v] of planAmortMensuel(immo, g)) {
+    let s = g.debut;
+    for (let e = 0; e < 3; e++) {
+      const len = g.durees[e]!;
+      if (m >= s && m < s + len) { acc[keys[e]!] += v; break; }
+      s += len;
     }
   }
-
-  if (immo.modeAmortissement !== "DEGRESSIF") {
-    // ── LINEAIRE : taux mensuel constant ─────────────────────────────────────
-    const acqAbsMonth = acqYear * 12 + acqMois;
-    const totalMonths = Math.round(dur * 12);
-    const dotMois = montant / totalMonths;
-
-    for (let k = 0; k < totalMonths; k++) {
-      addToExercice(acqAbsMonth + k, dotMois);
-    }
-  } else {
-    // ── DEGRESSIF : distribuer depuis lignesAmortissement ────────────────────
-    // Chaque ligne couvre une année civile :
-    //   • ligne.annee === acqYear          → mois acqMois à 11
-    //   • ligne.annee >= acqYear+ceil(dur) → "solde résiduel" jan à acqMois-1
-    //   • autres                           → jan (0) à déc (11)
-    for (const ligne of immo.lignesAmortissement) {
-      // Lignes calculées sur le HT : ajustées au coût d'acquisition (TVA non récupérable)
-      const D = n(ligne.dotationAnnuelle) * facteur;
-      if (D === 0) continue;
-
-      let moisCivilDebut: number;
-      let nbMois: number;
-
-      if (ligne.annee === acqYear) {
-        moisCivilDebut = acqMois;
-        nbMois = 12 - acqMois;
-      } else if (ligne.annee >= acqYear + Math.ceil(dur)) {
-        moisCivilDebut = 0;
-        nbMois = acqMois; // 0 si acq en janvier → filtré par D=0
-      } else {
-        moisCivilDebut = 0;
-        nbMois = 12;
-      }
-
-      if (nbMois <= 0) continue;
-
-      const dotMois = D / nbMois;
-      for (let m = moisCivilDebut; m < moisCivilDebut + nbMois; m++) {
-        addToExercice(ligne.annee * 12 + m, dotMois);
-      }
-    }
-  }
-
   return acc;
 }
-
-/**
- * Calcule les dotations annuelles aux amortissements pour les 3 exercices fiscaux.
- *
- * Lorsque l'exercice fiscal ne démarre pas en janvier, les dotations d'une année
- * civile se répartissent entre deux exercices consécutifs via le prorata `pFin`/`pDeb`.
- *
- * @param anneeDebut – `dateDemarrage.getFullYear()` (année civile N)
- * @param pFin – fraction de l'année civile N+k qui clôt l'exercice k-1 (= moisDebut/12)
- * @param pDeb – fraction qui ouvre l'exercice k (= 1 - pFin)
- *
- * Quand `pFin = 0` (démarrage en janvier) le comportement est identique à une
- * affectation simple année civile → exercice fiscal.
- */
 
 // ── Dotations aux provisions ─────────────────────────────────────────────────
 
@@ -207,40 +229,15 @@ export function calcReprises(
 /**
  * Amortissements cumulés d'une immobilisation depuis son acquisition jusqu'au mois
  * `avantMoisAbsolu` exclu (mois absolu = année × 12 + mois 0-based), selon le même
- * découpage mensuel que le compte de résultat. Utilisé pour la valeur nette d'une
+ * plan mensuel que le compte de résultat. Utilisé pour la valeur nette d'une
  * immobilisation cédée.
  */
-export function amortCumuleAvant(immo: ImmoAmortInput, avantMoisAbsolu: number): number {
-  if (immo.modeAmortissement === "AUCUN") return 0;
-  const dur = n(immo.dureeAmortissement);
-  const montant = coutAcquisitionImmo(immo);
-  if (dur <= 0 || montant <= 0) return 0;
-  const dAcq = new Date(String(immo.dateAcquisition));
-  const acqYear = dAcq.getFullYear();
-  const acqMois = dAcq.getMonth();
-  const acqAbs = acqYear * 12 + acqMois;
-
-  if (immo.modeAmortissement !== "DEGRESSIF") {
-    const totalMonths = Math.round(dur * 12);
-    const mois = Math.min(totalMonths, Math.max(0, avantMoisAbsolu - acqAbs));
-    return (montant / totalMonths) * mois;
-  }
-
-  const facteur = facteurCoutImmo(immo);
+export function amortCumuleAvant(
+  immo: ImmoAmortInput,
+  avantMoisAbsolu: number,
+  grille: GrilleExercices = { debut: avantMoisAbsolu, durees: [12, 12, 12] },
+): number {
   let cumul = 0;
-  for (const ligne of immo.lignesAmortissement) {
-    const D = n(ligne.dotationAnnuelle) * facteur;
-    if (D === 0) continue;
-    let debut: number;
-    let nbMois: number;
-    if (ligne.annee === acqYear) { debut = acqMois; nbMois = 12 - acqMois; }
-    else if (ligne.annee >= acqYear + Math.ceil(dur)) { debut = 0; nbMois = acqMois; }
-    else { debut = 0; nbMois = 12; }
-    if (nbMois <= 0) continue;
-    for (let m = debut; m < debut + nbMois; m++) {
-      if (ligne.annee * 12 + m < avantMoisAbsolu) cumul += D / nbMois;
-    }
-  }
-  return Math.min(cumul, montant);
+  for (const [m, v] of planAmortMensuel(immo, grille)) if (m < avantMoisAbsolu) cumul += v;
+  return Math.min(cumul, coutAcquisitionImmo(immo));
 }
-
