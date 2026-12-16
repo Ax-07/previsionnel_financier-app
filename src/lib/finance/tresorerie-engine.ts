@@ -134,6 +134,25 @@ export function shiftSeriesWeighted(
   return { shifted, overflow };
 }
 
+/**
+ * Encours de fin d'exercice d'un flux réglé avec délai (créances clients, dettes
+ * fournisseurs) : part des montants de l'exercice qui ne sera encaissée ou payée
+ * qu'après la clôture. Calculé avec le même décalage que le plan de trésorerie
+ * (`shiftSeriesWeighted`), donc exact quelle que soit la saisonnalité.
+ */
+export function encoursFinExercice(
+  series: { y1: MonthlySeries; y2: MonthlySeries; y3: MonthlySeries },
+  delayMonths: number,
+  durees: { y1: number; y2: number; y3: number },
+): { y1: number; y2: number; y3: number } {
+  if (!(delayMonths > 0)) return { y1: 0, y2: 0, y3: 0 };
+  const total = (s: MonthlySeries) => s.reduce((a, v) => a + (v ?? 0), 0);
+  const a = shiftSeriesWeighted(series.y1, delayMonths, undefined, durees.y1, durees.y2);
+  const b = shiftSeriesWeighted(series.y2, delayMonths, a.overflow, durees.y2, durees.y3);
+  const c = shiftSeriesWeighted(series.y3, delayMonths, b.overflow, durees.y3, Math.max(12, durees.y3));
+  return { y1: total(a.overflow), y2: total(b.overflow), y3: total(c.overflow) };
+}
+
 // ── Soldes ────────────────────────────────────────────────────────────────────
 
 /**

@@ -5,12 +5,13 @@ import type { YearKey4 } from "@/lib/finance/utils";
 import type { FinCalcResult } from "./index";
 import {
   seasonalMonthly,
-  chargeExplMonthly,
   ponctuelMonthly,
+  uniformMonthly,
   computeStocksAchatsSeries,
   type MonthlySeries,
 } from "@/lib/finance/calculs/monthly";
-import { salarieMonthlyBrut } from "@/lib/finance/tresorerie-engine";
+import { encoursFinExercice, salarieMonthlyBrut } from "@/lib/finance/tresorerie-engine";
+import { chargeExtTTCSeries } from "@/lib/finance/calculs/decaissements";
 import {
   simulerTresorerieUrssafSur3Ans,
   trouverBrutPourNet,
@@ -326,9 +327,19 @@ export function calcBfr(
         m11StockY3: rY3.sfFinal,
         // Dettes fournisseurs TTC : achatsEffectués_mois11 × coefTTC × délai
         // achatsEffDernierMois = conso + sf - si sur le dernier mois réel.
-        m11FournY1: (rY1.achatsEffSeries[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiFournMois,
-        m11FournY2: (rY2.achatsEffSeries[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiFournMois,
-        m11FournY3: (rY3.achatsEffSeries[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiFournMois,
+        // Encours exact à la clôture (même décalage que le plan de trésorerie)
+        ...(() => {
+          const e = encoursFinExercice(
+            {
+              y1: rY1.achatsEffSeries.map((v) => v * coefTTC),
+              y2: rY2.achatsEffSeries.map((v) => v * coefTTC),
+              y3: rY3.achatsEffSeries.map((v) => v * coefTTC),
+            },
+            delaiFournMois,
+            nMoisCtx,
+          );
+          return { m11FournY1: e.y1, m11FournY2: e.y2, m11FournY3: e.y3 };
+        })(),
       };
     });
 
@@ -371,19 +382,37 @@ export function calcBfr(
     const rY1 = computeStocksAchatsSeries(m1, p1, jours, 0, nMoisCtx.y1);
     const rY2 = computeStocksAchatsSeries(m2, p2, jours, rY1.sfFinal, nMoisCtx.y2);
     const rY3 = computeStocksAchatsSeries(m3, p3, jours, rY2.sfFinal, nMoisCtx.y3);
-    // Dette fournisseur = achatsEffectés_dernier_mois TTC × délai
-    dfY1 += (rY1.achatsEffSeries[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiMois;
-    dfY2 += (rY2.achatsEffSeries[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiMois;
-    dfY3 += (rY3.achatsEffSeries[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiMois;
+    // Dette fournisseur = achats TTC non encore payés à la clôture (même décalage que la trésorerie)
+    const encours = encoursFinExercice(
+      {
+        y1: rY1.achatsEffSeries.map((v) => v * coefTTC),
+        y2: rY2.achatsEffSeries.map((v) => v * coefTTC),
+        y3: rY3.achatsEffSeries.map((v) => v * coefTTC),
+      },
+      delaiMois,
+      nMoisCtx,
+    );
+    dfY1 += encours.y1;
+    dfY2 += encours.y2;
+    dfY3 += encours.y3;
   }
   // Activités commissionnées : reversements aux commettants non encore payés à la clôture
   // (même convention que les achats : dernier mois TTC × délai ; exact pour une série uniforme).
   for (const c of data.activiteCommissions ?? []) {
     if (c.actif === false) continue;
     const delaiMois = n(c.reglementFournisseurs ?? 30) / 30;
-    dfY1 += (calcCommissionFlux(c, n(c.montantN), isFranchise).reversementTTC / nMoisCtx.y1) * delaiMois;
-    dfY2 += (calcCommissionFlux(c, n(c.montantN1), isFranchise).reversementTTC / nMoisCtx.y2) * delaiMois;
-    dfY3 += (calcCommissionFlux(c, n(c.montantN2), isFranchise).reversementTTC / nMoisCtx.y3) * delaiMois;
+    const encours = encoursFinExercice(
+      {
+        y1: uniformMonthly(calcCommissionFlux(c, n(c.montantN), isFranchise).reversementTTC, nMoisCtx.y1),
+        y2: uniformMonthly(calcCommissionFlux(c, n(c.montantN1), isFranchise).reversementTTC, nMoisCtx.y2),
+        y3: uniformMonthly(calcCommissionFlux(c, n(c.montantN2), isFranchise).reversementTTC, nMoisCtx.y3),
+      },
+      delaiMois,
+      nMoisCtx,
+    );
+    dfY1 += encours.y1;
+    dfY2 += encours.y2;
+    dfY3 += encours.y3;
   }
   const dettesFournisseurs: YearAcc4 = { y0: 0, y1: dfY1, y2: dfY2, y3: dfY3 };
 
@@ -393,10 +422,7 @@ export function calcBfr(
     ...services.filter((s) => s.actif !== false),
   ].map((c) => {
     const delaiMois = n(c.delaiReglement ?? 30) / 30;
-    const coefTTC = isFranchise ? 1 : 1 + n(c.tauxTVA ?? 20) / 100;
-    const cs1 = chargeExplMonthly(n(c.montantN), c, "N", nMoisCtx.y1);
-    const cs2 = chargeExplMonthly(n(c.montantN1), c, "N1", nMoisCtx.y2);
-    const cs3 = chargeExplMonthly(n(c.montantN2), c, "N2", nMoisCtx.y3);
+    const encours = encoursFinExercice(chargeExtTTCSeries(c, isFranchise, nMoisCtx), delaiMois, nMoisCtx);
     return {
       libelle: c.libelle,
       montantN: n(c.montantN),
@@ -404,10 +430,10 @@ export function calcBfr(
       montantN2: n(c.montantN2),
       delaiReglement: n(c.delaiReglement ?? 30),
       tauxTVA: n(c.tauxTVA ?? 20),
-      // Dettes charges ext TTC : M_dernier(HT) × coefTTC × délai — conforme §12.2
-      m11ChargeY1: (cs1[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiMois,
-      m11ChargeY2: (cs2[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiMois,
-      m11ChargeY3: (cs3[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiMois,
+      // Dettes charges ext TTC : encours exact à la clôture (même décalage que la trésorerie)
+      m11ChargeY1: encours.y1,
+      m11ChargeY2: encours.y2,
+      m11ChargeY3: encours.y3,
     };
   });
 
@@ -418,13 +444,10 @@ export function calcBfr(
   let dceY1 = 0, dceY2 = 0, dceY3 = 0;
   for (const c of allChargesActif) {
     const delaiMois = n(c.delaiReglement ?? 30) / 30;
-    const coefTTC = isFranchise ? 1 : 1 + n(c.tauxTVA ?? 20) / 100;
-    const s1 = chargeExplMonthly(n(c.montantN), c, "N", nMoisCtx.y1);
-    const s2 = chargeExplMonthly(n(c.montantN1), c, "N1", nMoisCtx.y2);
-    const s3 = chargeExplMonthly(n(c.montantN2), c, "N2", nMoisCtx.y3);
-    dceY1 += (s1[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiMois;
-    dceY2 += (s2[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiMois;
-    dceY3 += (s3[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiMois;
+    const encours = encoursFinExercice(chargeExtTTCSeries(c, isFranchise, nMoisCtx), delaiMois, nMoisCtx);
+    dceY1 += encours.y1;
+    dceY2 += encours.y2;
+    dceY3 += encours.y3;
   }
   const dettesChargesExternes: YearAcc4 = { y0: 0, y1: dceY1, y2: dceY2, y3: dceY3 };
 
@@ -479,15 +502,22 @@ export function calcBfr(
   // Pour les sociétés franchiséees TVA : tauxTVA = 0 → coefTTC = 1, créances = CA HT.
   const creancesClients: YearAcc4 = { y0: 0, y1: 0, y2: 0, y3: 0 };
   for (const a of actifsActifs) {
-    // isFranchise : pas de TVA collectée → créances = HT uniquement (cohérent avec encaissements.ts)
+    // Créances = ventes TTC non encore encaissées à la clôture (même décalage que la trésorerie,
+    // exact quelle que soit la saisonnalité). Franchise : HT.
     const coefTTC = isFranchise ? 1 : 1 + n(a.tauxTVA) / 100;
     const delaiMois = n(a.reglementClients ?? 30) / 30;
-    const s1 = seasonalMonthly(n(a.montantN), a.saisonnaliteCA, "N", nMoisCtx.y1);
-    const s2 = seasonalMonthly(n(a.montantN1), a.saisonnaliteCA, "N1", nMoisCtx.y2);
-    const s3 = seasonalMonthly(n(a.montantN2), a.saisonnaliteCA, "N2", nMoisCtx.y3);
-    creancesClients.y1 += (s1[nMoisCtx.y1 - 1] ?? 0) * coefTTC * delaiMois;
-    creancesClients.y2 += (s2[nMoisCtx.y2 - 1] ?? 0) * coefTTC * delaiMois;
-    creancesClients.y3 += (s3[nMoisCtx.y3 - 1] ?? 0) * coefTTC * delaiMois;
+    const encours = encoursFinExercice(
+      {
+        y1: seasonalMonthly(n(a.montantN) * coefTTC, a.saisonnaliteCA, "N", nMoisCtx.y1),
+        y2: seasonalMonthly(n(a.montantN1) * coefTTC, a.saisonnaliteCA, "N1", nMoisCtx.y2),
+        y3: seasonalMonthly(n(a.montantN2) * coefTTC, a.saisonnaliteCA, "N2", nMoisCtx.y3),
+      },
+      delaiMois,
+      nMoisCtx,
+    );
+    creancesClients.y1 += encours.y1;
+    creancesClients.y2 += encours.y2;
+    creancesClients.y3 += encours.y3;
   }
 
   // ── Totaux BFR ───────────────────────────────────────────────────────────

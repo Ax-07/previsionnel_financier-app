@@ -103,7 +103,8 @@ export function calcEncaissements(
   for (const apport of data.apports) {
     const amt = n(apport.montant);
     const date = new Date(apport.dateApport);
-    if (apport.type === "CAPITAL" || apport.type === "APPORT_NATURE") {
+    // Apport en nature : aucun encaissement (actif apporté, cf. immosSansDecaissement)
+    if (apport.type === "CAPITAL") {
       addToYk3(encApportsCapital, date, amt, yearStarts);
     } else if (apport.type === "COMPTE_COURANT") {
       addToYk3(encApportsCC, date, amt, yearStarts);

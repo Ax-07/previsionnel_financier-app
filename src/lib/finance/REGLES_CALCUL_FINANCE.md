@@ -481,7 +481,7 @@ Les SIG sont calculés en cascade, conformément au PCG :
 ### 9.1 Valeur Ajoutée (VA)
 
 ```txt
-VA = CA − AchatsConsommés − ChargesExternes
+VA = CA − AchatsConsommés + ProductionImmobilisée − ChargesExternes
 ```
 
 ### 9.2 Excédent Brut d'Exploitation (EBE)
@@ -518,6 +518,19 @@ TotalChargesExpl = TotalProduitsExpl − ResExpl
 ## 10. Amortissements
 
 **Fichier source** : `calculs/amortissements.ts`, `calculs/monthly.ts`
+
+### 10.0 Coût d'acquisition et actifs sans décaissement
+
+```txt
+coût d'acquisition = montantHT × (1 + tauxTVA)  si typeTva = NON_RECUPERABLE
+                   = montantHT                   sinon
+→ base amortissable, valeur brute au bilan, emploi du plan de financement
+décaissement       = HT si EXONEREE (ou franchise), TTC sinon
+
+Production immobilisée et apports en nature (immosSansDecaissement) :
+  immobilisation corporelle à l'actif, non amortie, aucun flux de trésorerie
+  (contrepartie : produit dans la VA / la CAF, ou capital)
+```
 
 ### 10.1 Amortissement linéaire
 
@@ -1321,3 +1334,12 @@ src/lib/finance/
     ├── normalize/
     └── pipeline/
 ```
+
+## Annexe — Encours de fin d'exercice (BFR)
+
+Créances clients, dettes fournisseurs (achats, reversements de commissions) et dettes
+de charges externes = `encoursFinExercice` (`tresorerie-engine.ts`) : part des flux TTC
+de l'exercice que le décalage `shiftSeriesWeighted` reporte après la clôture.
+Identique au plan de trésorerie, donc exact quelle que soit la saisonnalité
+(remplace l'ancienne règle « dernier mois × délai »).
+

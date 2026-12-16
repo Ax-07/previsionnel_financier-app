@@ -87,8 +87,25 @@ export function buildChargeExt(
   defaultDelaiFourn: number,
   durees: Record<YearKey, number> = DEFAULT_DUREES,
 ): Yk3 {
-  const coefTVA = isFranchise ? 1 : 1 + n(charge.tauxTVA ?? 20) / 100;
   const delaiMois = n(charge.delaiReglement ?? defaultDelaiFourn) / 30;
+  const { y1: r1, y2: r2, y3: r3 } = chargeExtTTCSeries(charge, isFranchise, durees);
+  if (delaiMois <= 0) return { y1: r1, y2: r2, y3: r3 };
+  const { shifted: s1, overflow: o1 } = shiftSeriesWeighted(r1, delaiMois, undefined, durees.y1, durees.y2);
+  const { shifted: s2, overflow: o2 } = shiftSeriesWeighted(r2, delaiMois, o1, durees.y2, durees.y3);
+  const { shifted: s3 } = shiftSeriesWeighted(r3, delaiMois, o2, durees.y3, 0);
+  return { y1: s1, y2: s2, y3: s3 };
+}
+
+/**
+ * Charges externes TTC au mois de leur facturation (avant délai de règlement).
+ * Source unique pour le plan de trésorerie (`buildChargeExt`) et le BFR (dettes).
+ */
+export function chargeExtTTCSeries(
+  charge: ScenarioFinData["fournitures"][number],
+  isFranchise: boolean,
+  durees: Record<YearKey, number> = DEFAULT_DUREES,
+): Yk3 {
+  const coefTVA = isFranchise ? 1 : 1 + n(charge.tauxTVA ?? 20) / 100;
 
   const detail = charge.detailCalc as Record<string, unknown> | null | undefined;
   const freq = (charge.frequence as string) ?? "MENSUELLE";
@@ -109,11 +126,7 @@ export function buildChargeExt(
     r3 = chargeExplMonthly(n(charge.montantN2) * coefTVA, charge, "N2", durees.y3);
   }
 
-  if (delaiMois <= 0) return { y1: r1, y2: r2, y3: r3 };
-  const { shifted: s1, overflow: o1 } = shiftSeriesWeighted(r1, delaiMois, undefined, durees.y1, durees.y2);
-  const { shifted: s2, overflow: o2 } = shiftSeriesWeighted(r2, delaiMois, o1, durees.y2, durees.y3);
-  const { shifted: s3 } = shiftSeriesWeighted(r3, delaiMois, o2, durees.y3, 0);
-  return { y1: s1, y2: s2, y3: s3 };
+  return { y1: r1, y2: r2, y3: r3 };
 }
 
 // ── Types résultat ─────────────────────────────────────────────────────────────
@@ -219,7 +232,8 @@ export function calcDecaissements(
       const yk3: Yk3 = zeroYk3(nMoisCtx);
       // En trésorerie on décaisse TTC : la TVA récupérable se résorbe via la déclaration TVA (decTVA),
       // la TVA non-récupérable est définitivement perdue — dans les deux cas le flux de caisse est TTC.
-      const coefTVA = isFranchise ? 1 : 1 + n(immo.tauxTVA ?? 0) / 100;
+      // Exonérée : aucune TVA facturée → décaissement HT.
+      const coefTVA = isFranchise || immo.typeTva === "EXONEREE" ? 1 : 1 + n(immo.tauxTVA ?? 0) / 100;
       addToYk3(yk3, new Date(immo.dateAcquisition), n(immo.montantHT) * coefTVA, yearStarts);
       return { immo, yk3 };
     });

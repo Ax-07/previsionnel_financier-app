@@ -7,9 +7,59 @@ import { n, sumBy, type YearAcc } from "@/lib/finance/utils";
 
 type LigneRow = { annee: number; dotationAnnuelle: unknown };
 
+/**
+ * Coût d'acquisition (base amortissable et valeur brute au bilan).
+ * La TVA non récupérable fait partie du coût de l'immobilisation (PCG art. 213-8) ;
+ * la TVA récupérable n'en fait pas partie.
+ */
+export function coutAcquisitionImmo(immo: {
+  montantHT: unknown;
+  tauxTVA?: unknown;
+  typeTva?: string | null;
+}): number {
+  const ht = n(immo.montantHT);
+  return immo.typeTva === "NON_RECUPERABLE" ? ht * (1 + n(immo.tauxTVA) / 100) : ht;
+}
+
+/** Rapport coût d'acquisition / montant HT (pour ajuster les lignes dégressives calculées sur le HT). */
+export function facteurCoutImmo(immo: { montantHT: unknown; tauxTVA?: unknown; typeTva?: string | null }): number {
+  const ht = n(immo.montantHT);
+  return ht > 0 ? coutAcquisitionImmo(immo) / ht : 1;
+}
+
+/**
+ * Immobilisations entrées à l'actif sans décaissement :
+ * - production immobilisée (la contrepartie est un produit, déjà dans la CAF) ;
+ * - apport en nature (la contrepartie est le capital).
+ * Elles sont classées en immobilisations corporelles et ne sont pas amorties
+ * (ni durée ni mode d'amortissement saisis).
+ */
+export function immosSansDecaissement(
+  data: Pick<ScenarioFinData, "productionsImmobilisees" | "apports">,
+  dateDefaut: Date,
+): { id: string; libelle: string; montant: number; date: Date }[] {
+  const out: { id: string; libelle: string; montant: number; date: Date }[] = [];
+  for (const p of data.productionsImmobilisees ?? []) {
+    if (p.actif === false) continue;
+    const m = n(p.montant);
+    if (m === 0) continue;
+    const d = p.date ? new Date(p.date as unknown as string | Date) : dateDefaut;
+    out.push({ id: `prod-immo-${p.id}`, libelle: p.libelle ?? "Production immobilisée", montant: m, date: isNaN(d.getTime()) ? dateDefaut : d });
+  }
+  for (const a of data.apports ?? []) {
+    if (a.type !== "APPORT_NATURE") continue;
+    const m = n(a.montant);
+    if (m === 0) continue;
+    out.push({ id: `apport-nature-${a.id}`, libelle: a.libelle ?? "Apport en nature", montant: m, date: new Date(a.dateApport) });
+  }
+  return out;
+}
+
 type ImmoAmortInput = {
   modeAmortissement: string;
   montantHT: unknown;
+  tauxTVA?: unknown;
+  typeTva?: string | null;
   dureeAmortissement: unknown;
   dateAcquisition: unknown;
   lignesAmortissement: LigneRow[];
@@ -42,7 +92,8 @@ export function distribuerAmortParExercice(
 
   const acc: YearAcc = { y1: 0, y2: 0, y3: 0 };
   const dur = n(immo.dureeAmortissement);
-  const montant = n(immo.montantHT);
+  const montant = coutAcquisitionImmo(immo);
+  const facteur = facteurCoutImmo(immo);
   if (dur <= 0 || montant <= 0) return acc;
 
   const dAcq = new Date(String(immo.dateAcquisition));
@@ -83,7 +134,8 @@ export function distribuerAmortParExercice(
     //   • ligne.annee >= acqYear+ceil(dur) → "solde résiduel" jan à acqMois-1
     //   • autres                           → jan (0) à déc (11)
     for (const ligne of immo.lignesAmortissement) {
-      const D = n(ligne.dotationAnnuelle);
+      // Lignes calculées sur le HT : ajustées au coût d'acquisition (TVA non récupérable)
+      const D = n(ligne.dotationAnnuelle) * facteur;
       if (D === 0) continue;
 
       let moisCivilDebut: number;
