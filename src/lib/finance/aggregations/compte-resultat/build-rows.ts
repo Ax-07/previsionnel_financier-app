@@ -128,10 +128,9 @@ export function buildCRTree(
       ),
     ),
 
-    node("ca", "Chiffre d'affaires", ca, "subtotal"),
-
+    // Commissions HT : incluses dans le chiffre d'affaires
     ...(nonZero(fc.commissionsTotal)
-      ? [node("commissions", "Commissions", fc.commissionsTotal, "normal",
+      ? [node("commissions", "Commissions (ventes pour compte de tiers)", fc.commissionsTotal, "normal",
         commissionRows.map((r) => ({
           key: `commission_child_${r.id}`,
           label: r.libelle,
@@ -147,6 +146,8 @@ export function buildCRTree(
       ),
       ]
       : []),
+
+    node("ca", "Chiffre d'affaires", ca, "subtotal"),
 
     ...(nonZero(fc.prodImmo) ? [node("prod_immo", "Productions immobilisées", fc.prodImmo, "normal", undefined, true)] : []),
     ...(nonZero(fc.subventions) ? [node("subventions_expl", "Subventions d'exploitation", fc.subventions, "normal", undefined, true)] : []),

@@ -27,11 +27,13 @@ import {
   zeroSeries,
   sumSeries,
   seasonalMonthly,
+  uniformMonthly,
   ponctuelMonthly,
   chargeExplMonthly,
   computeStocksAchatsSeries,
 } from "@/lib/finance/calculs/monthly";
 import { computeTVAMonthly } from "@/lib/finance/tva-engine";
+import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 export type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 import type { TVAMonthlyResult } from "@/lib/finance/tva-engine";
 
@@ -161,6 +163,14 @@ export function calcTVA(
       zeroSeries(nMoisCtx.y3) as MonthlySeries,
     ),
   };
+
+  // ── TVA collectée sur commissions (la TVA des ventes revient au commettant) ─
+  for (const c of data.activiteCommissions ?? []) {
+    if (c.actif === false) continue;
+    tvaCollectee.y1 = sumSeries(tvaCollectee.y1, uniformMonthly(calcCommissionFlux(c, n(c.montantN)).tvaCommission, nMoisCtx.y1));
+    tvaCollectee.y2 = sumSeries(tvaCollectee.y2, uniformMonthly(calcCommissionFlux(c, n(c.montantN1)).tvaCommission, nMoisCtx.y2));
+    tvaCollectee.y3 = sumSeries(tvaCollectee.y3, uniformMonthly(calcCommissionFlux(c, n(c.montantN2)).tvaCommission, nMoisCtx.y3));
+  }
 
   // ── TVA déductible achats (méthode exacte — computeStocksAchatsSeries) ──────
   //

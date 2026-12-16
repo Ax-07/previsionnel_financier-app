@@ -1,0 +1,282 @@
+/**
+ * Tests de non-régression issus de la vérification des calculs financiers (déc. 2026).
+ *
+ * 1. Emprunts : pas d'intérêts le jour du déblocage, différé total sans décaissement.
+ * 2. Commissions : seule la commission (ventes × taux) entre au chiffre d'affaires.
+ * 3. Cohérence plan de trésorerie (flux directs) = disponibilités du bilan (méthode
+ *    indirecte), pour chaque type de ligne saisissable déjà cohérent.
+ *
+ * Les écarts encore connus sont listés en `it.todo` : les passer en `it` au fur et
+ * à mesure des corrections.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  buildFinCalc,
+  buildTemporelCtx,
+  calcDecaissements,
+  calcEncaissements,
+  subSeries,
+} from "@/lib/finance/calculs";
+import { computeSoldeMonthly } from "@/lib/finance/tresorerie-engine";
+import { buildBilanRows } from "@/lib/finance/aggregations/bilan";
+import { calculerEcheancier, type ParamsEcheancier } from "@/lib/calcul/echeancier";
+import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
+import {
+  ACTIVITE_CREATION,
+  DATE_DEMARRAGE,
+  SCENARIO_CREATION,
+  SCENARIO_CREATION_SALARIE,
+} from "../fixtures/scenario-creation";
+
+const YK = ["y1", "y2", "y3"] as const;
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function scenario(overrides: Record<string, unknown>): ScenarioFinData {
+  return { ...SCENARIO_CREATION, ...overrides } as unknown as ScenarioFinData;
+}
+
+const PARAMS_EMPRUNT: ParamsEcheancier = {
+  montant: 120000,
+  tauxAnnuel: 4,
+  tauxAssurance: 0,
+  dureeEnMois: 60,
+  periodicite: "MENSUEL",
+  dateDéblocage: "2026-01-15",
+  typeDiffere: "AUCUN",
+  dureeDiffereEnMois: 0,
+  fraisDossier: 0,
+};
+
+function emprunt(p: Partial<ParamsEcheancier> = {}) {
+  const params = { ...PARAMS_EMPRUNT, ...p };
+  return {
+    id: "emp",
+    libelle: "Prêt",
+    hypothese: "COMMUNE",
+    ...params,
+    dateDéblocage: new Date(params.dateDéblocage),
+    lignesEcheancier: calculerEcheancier(params).map((l) => ({
+      ...l,
+      dateEcheance: new Date(l.dateEcheance),
+    })),
+  };
+}
+
+function commission(o: Record<string, unknown> = {}) {
+  return {
+    id: "com",
+    libelle: "Dépôt-vente",
+    hypothese: "COMMUNE",
+    actif: true,
+    montantN: 100000,
+    montantN1: 100000,
+    montantN2: 100000,
+    calculCommission: "HT",
+    tauxCommission: 10,
+    tvaCommission: 20,
+    stocks: 0,
+    reglementFournisseurs: 30,
+    ...o,
+  };
+}
+
+function ligne(o: Record<string, unknown> = {}) {
+  return {
+    id: `l-${Math.random()}`,
+    libelle: "Ligne",
+    hypothese: "COMMUNE",
+    actif: true,
+    montantN: 5000,
+    montantN1: 5000,
+    montantN2: 5000,
+    ...o,
+  };
+}
+
+/** Solde de fin d'exercice du plan de trésorerie mensuel (flux directs). */
+function soldePlan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
+  const fc = buildFinCalc(data, date);
+  const isFranchise = data.scenario.parametres?.regimeTVA === "FRANCHISE";
+  const ctx = buildTemporelCtx(fc.calendar, isFranchise);
+  const enc = calcEncaissements(fc.filteredData, ctx);
+  const dec = calcDecaissements(
+    fc.filteredData,
+    ctx,
+    data.scenario.parametres?.moisPaiementSalaires ?? 1,
+    fc.isParAnnee,
+    fc.tva,
+  );
+  let prev = 0;
+  const out: Record<(typeof YK)[number], number> = { y1: 0, y2: 0, y3: 0 };
+  for (const k of YK) {
+    const s = computeSoldeMonthly(subSeries(enc.totalEnc[k], dec.totalDec[k]), prev);
+    prev = s.soldeFinal[s.soldeFinal.length - 1] ?? 0;
+    out[k] = prev;
+  }
+  return { fc, dec, solde: out };
+}
+
+/** Disponibilités − découvert du bilan. */
+function tresoBilan(data: ScenarioFinData, date = DATE_DEMARRAGE) {
+  const fc = buildFinCalc(data, date);
+  const bilan = buildBilanRows(data, fc);
+  const amt = (key: string, k: (typeof YK)[number]) =>
+    bilan.rows.find((r) => r.key === key)?.values[k].amount ?? 0;
+  return {
+    equilibre: bilan.equilibre,
+    treso: Object.fromEntries(YK.map((k) => [k, amt("disponibilites", k) - amt("decouvert", k)])) as Record<
+      (typeof YK)[number],
+      number
+    >,
+  };
+}
+
+// ── 1. Emprunts ──────────────────────────────────────────────────────────────
+
+describe("Emprunts — échéancier et flux", () => {
+  it("la ligne du jour de déblocage ne porte ni intérêts ni assurance", () => {
+    const l0 = calculerEcheancier({ ...PARAMS_EMPRUNT, tauxAssurance: 0.3 }).find((l) => l.moisNumero === 0);
+    expect(l0?.interesMois).toBe(0);
+    expect(l0?.assuranceMois).toBe(0);
+  });
+
+  it("intérêts et capital par exercice = calcul d'annuité indépendant", () => {
+    const t = 0.04 / 12;
+    const A = (120000 * t) / (1 - Math.pow(1 + t, -60));
+    let crd = 120000;
+    const ref = { y1: 0, y2: 0, y3: 0 };
+    const refCap = { y1: 0, y2: 0, y3: 0 };
+    // 1re échéance le 15/02/2026 : 11 échéances en Y1, 12 en Y2 et Y3
+    for (let k = 1; k <= 35; k++) {
+      const i = crd * t;
+      const c = A - i;
+      crd -= c;
+      const yk = k <= 11 ? "y1" : k <= 23 ? "y2" : "y3";
+      ref[yk] += i;
+      refCap[yk] += c;
+    }
+    const fc = buildFinCalc(scenario({ emprunts: [emprunt()] }), DATE_DEMARRAGE);
+    for (const k of YK) {
+      expect(fc.interetsEmprunts[k]).toBeCloseTo(ref[k], 1);
+      expect(fc.capitalRembourse[k]).toBeCloseTo(refCap[k], 1);
+    }
+  });
+
+  it("différé total : aucun décaissement pendant le différé, capital net = montant emprunté", () => {
+    const e = emprunt({ typeDiffere: "TOTAL", dureeDiffereEnMois: 12 });
+    const { dec } = soldePlan(scenario({ emprunts: [e] }));
+    const totalY1 = dec.decEmprunts.y1.reduce((a, b) => a + b, 0);
+    expect(totalY1).toBeCloseTo(0, 2);
+
+    const fc = buildFinCalc(scenario({ emprunts: [e] }), DATE_DEMARRAGE);
+    // Y1 : intérêts capitalisés → capital net négatif, la dette augmente
+    expect(fc.capitalRembourse.y1).toBeLessThan(0);
+    expect(fc.interetsEmprunts.y1).toBeGreaterThan(0);
+    expect(fc.capitalRembourse.y1 + fc.interetsEmprunts.y1).toBeCloseTo(0, 2);
+  });
+});
+
+// ── 2. Commissions ───────────────────────────────────────────────────────────
+
+describe("Activités commissionnées", () => {
+  const base = buildFinCalc(SCENARIO_CREATION, DATE_DEMARRAGE);
+
+  it("seule la commission (ventes × taux) entre au CA, à la VA et à l'EBE", () => {
+    const fc = buildFinCalc(scenario({ activiteCommissions: [commission()] }), DATE_DEMARRAGE);
+    for (const k of YK) {
+      expect(fc.commissionsTotal[k]).toBeCloseTo(10000, 2);
+      expect(fc.ca[k] - base.ca[k]).toBeCloseTo(10000, 2);
+      expect(fc.ebe[k] - base.ebe[k]).toBeCloseTo(10000, 2);
+      expect(fc.resExpl[k] - base.resExpl[k]).toBeCloseTo(10000, 2);
+      // pas de double comptage dans le total des produits d'exploitation
+      expect(fc.totalProduitsExpl[k] - base.totalProduitsExpl[k]).toBeCloseTo(10000, 2);
+    }
+  });
+
+  it("mode TTC : commission calculée sur les ventes TTC", () => {
+    const fc = buildFinCalc(
+      scenario({ activiteCommissions: [commission({ calculCommission: "TTC" })] }),
+      DATE_DEMARRAGE,
+    );
+    expect(fc.commissionsTotal.y1).toBeCloseTo(12000, 2);
+  });
+
+  it("TVA collectée sur la commission uniquement", () => {
+    const fc = buildFinCalc(scenario({ activiteCommissions: [commission()] }), DATE_DEMARRAGE);
+    const sum = (s: readonly number[]) => s.reduce((a, b) => a + b, 0);
+    const delta = sum(fc.tva.tvaCollectee.y1) - sum(base.tva.tvaCollectee.y1);
+    expect(delta).toBeCloseTo(2000, 2);
+  });
+
+  it("une ligne inactive n'a aucun effet", () => {
+    const fc = buildFinCalc(
+      scenario({ activiteCommissions: [commission({ actif: false })] }),
+      DATE_DEMARRAGE,
+    );
+    expect(fc.ca.y1).toBeCloseTo(base.ca.y1, 2);
+  });
+});
+
+// ── 3. Plan de trésorerie = bilan ────────────────────────────────────────────
+
+const PARAMS = SCENARIO_CREATION.scenario.parametres as Record<string, unknown>;
+
+const CAS_COHERENTS: Record<string, ScenarioFinData> = {
+  "scénario de référence": SCENARIO_CREATION,
+  "délai client 60 jours": scenario({ activites: [{ ...ACTIVITE_CREATION, reglementClients: 60 }] }),
+  "emprunt amortissable": scenario({ emprunts: [emprunt()] }),
+  "emprunt avec différé total": scenario({ emprunts: [emprunt({ typeDiffere: "TOTAL", dureeDiffereEnMois: 12 })] }),
+  "emprunt avec différé partiel": scenario({ emprunts: [emprunt({ typeDiffere: "PARTIEL", dureeDiffereEnMois: 6 })] }),
+  "emprunt avec frais de dossier et assurance": scenario({ emprunts: [emprunt({ fraisDossier: 1000, tauxAssurance: 0.36 })] }),
+  "emprunt in fine": scenario({ emprunts: [emprunt({ typeEmprunt: "IN_FINE" } as Partial<ParamsEcheancier>)] }),
+  "activité commissionnée": scenario({ activiteCommissions: [commission()] }),
+  "activité commissionnée, reversement à 60 jours": scenario({ activiteCommissions: [commission({ reglementFournisseurs: 60 })] }),
+  "apport en capital": scenario({
+    apports: [{ id: "a", libelle: "Capital", type: "CAPITAL", montant: 10000, dateApport: new Date("2026-01-01"), hypothese: "COMMUNE" }],
+  }),
+  "immobilisation (TVA récupérable)": scenario({
+    immobilisations: [{
+      id: "i", libelle: "Four", nature: "CORPOREL", actif: true, hypothese: "COMMUNE", montantHT: 12000,
+      dureeAmortissement: 3, dateAcquisition: new Date("2026-07-15"), modeAmortissement: "LINEAIRE",
+      tauxTVA: 20, typeTva: "RECUPERABLE", lignesAmortissement: [],
+    }],
+  }),
+  "salarié": SCENARIO_CREATION_SALARIE,
+  "services extérieurs": scenario({ services: [ligne({ montantN: 12000, montantN1: 12000, montantN2: 12000, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })] }),
+  "subvention d'exploitation": scenario({ subventionsExploitation: [ligne()] }),
+  "provision": scenario({ provisions: [ligne()] }),
+  "franchise de TVA": scenario({ scenario: { id: "s", parametres: { ...PARAMS, regimeTVA: "FRANCHISE" } } }),
+  "TVA trimestrielle": scenario({ scenario: { id: "s", parametres: { ...PARAMS, periodiciteDeclarationTVA: "trimestriel" } } }),
+};
+
+describe("Cohérence plan de trésorerie = bilan", () => {
+  for (const [nom, data] of Object.entries(CAS_COHERENTS)) {
+    it(nom, () => {
+      const plan = soldePlan(data).solde;
+      const { treso, equilibre } = tresoBilan(data);
+      for (const k of YK) {
+        expect(equilibre[k]).toBe(true);
+        expect(plan[k]).toBeCloseTo(treso[k], 0);
+      }
+    });
+  }
+
+  it("exercice décalé (avril)", () => {
+    const date = new Date("2026-04-01");
+    const data = scenario({ dateDemarrage: date, emprunts: [emprunt({ dateDéblocage: "2026-04-15" })], activiteCommissions: [commission()] });
+    const plan = soldePlan(data, date).solde;
+    const { treso } = tresoBilan(data, date);
+    for (const k of YK) expect(plan[k]).toBeCloseTo(treso[k], 0);
+  });
+
+  // Écarts connus (rapport de vérification) — à passer en `it` une fois corrigés
+  it.todo("produits financiers, exceptionnels et de gestion courante encaissés (C2)");
+  it.todo("charges financières hors emprunt, exceptionnelles et de gestion courante décaissées (C2)");
+  it.todo("activité désactivée non encaissée (C2)");
+  it.todo("créances et dettes avec saisonnalité et délai > 30 jours (I4)");
+  it.todo("immobilisation à TVA non récupérable ou exonérée (I5)");
+  it.todo("production immobilisée sans effet trésorerie (I6)");
+  it.todo("apport en nature sans effet trésorerie (I7)");
+});

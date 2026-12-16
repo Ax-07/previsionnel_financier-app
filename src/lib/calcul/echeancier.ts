@@ -114,11 +114,12 @@ export function calculerEcheancier(params: ParamsEcheancier): LigneEcheancier[] 
   for (let i = 0; i <= nbPeriodesTotal; i++) {
     const dateEcheance        = addMois(dateDéblocage, i * moisParPeriode);
     const capitalRestantDebut = capitalRestant;
-    const interesMois         = capitalRestant * tPeriode;
+    // i = 0 : jour du déblocage, aucune période écoulée → ni intérêts ni assurance.
+    const interesMois         = i === 0 ? 0 : capitalRestant * tPeriode;
 
     // Assurance : capital restant ou capital initial
     const baseAssurance = modeAssurance === "CAPITAL_INITIAL" ? montant : capitalRestant;
-    const assuranceMois = baseAssurance * tAssurPeriode;
+    const assuranceMois = i === 0 ? 0 : baseAssurance * tAssurPeriode;
 
     const estEnDiffere = i <= nbPeDiffere;
     let capitalRembourse = 0;

@@ -25,6 +25,7 @@ import type { YearKey } from "@/lib/finance/types/series";
 // ── Contexte temporel (définitions déplacées vers pipeline/calendar) ──────────
 import type { TemporelCtx } from "@/lib/finance/pipeline/calendar";
 import { dateToSlot } from "@/lib/finance/pipeline/calendar";
+import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
 export type { TemporelCtx } from "@/lib/finance/pipeline/calendar";
 export { buildTemporelCtx, dateToSlot } from "@/lib/finance/pipeline/calendar";
 
@@ -79,6 +80,7 @@ export function calcEncaissements(
     | "subventions"
     | "emprunts"
     | "activites"
+    | "activiteCommissions"
     | "subventionsExploitation"
     | "diversEncaissements"
   >,
@@ -131,6 +133,15 @@ export function calcEncaissements(
     y2: activitesEncData.reduce((acc, { yk3 }) => sumSeries(acc, yk3.y2), zeroSeries(nMoisCtx.y2) as MonthlySeries),
     y3: activitesEncData.reduce((acc, { yk3 }) => sumSeries(acc, yk3.y3), zeroSeries(nMoisCtx.y3) as MonthlySeries),
   };
+
+  // ── Activités commissionnées : ventes encaissées TTC pour le compte du commettant ──
+  // (le reversement au commettant est un décaissement, cf. calcDecaissements)
+  for (const c of data.activiteCommissions ?? []) {
+    if (c.actif === false) continue;
+    encProdVendue.y1 = sumSeries(encProdVendue.y1, uniformMonthly(calcCommissionFlux(c, n(c.montantN), isFranchise).ventesTTC, nMoisCtx.y1));
+    encProdVendue.y2 = sumSeries(encProdVendue.y2, uniformMonthly(calcCommissionFlux(c, n(c.montantN1), isFranchise).ventesTTC, nMoisCtx.y2));
+    encProdVendue.y3 = sumSeries(encProdVendue.y3, uniformMonthly(calcCommissionFlux(c, n(c.montantN2), isFranchise).ventesTTC, nMoisCtx.y3));
+  }
 
   // ── Subventions d'exploitation ──────────────────────────────────────────────
   const encSubvExpl: Yk3 = {

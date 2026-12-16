@@ -19,6 +19,8 @@ import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n } from "@/lib/finance/utils";
 import type { YearKey } from "@/lib/finance/utils";
 import { buildScenarioCalendar } from "@/lib/finance/pipeline/calendar";
+import { fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
+import { commissionHT } from "@/lib/finance/calculs/ca";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -428,10 +430,26 @@ export function buildMonthlyCalc(
       addSeries(caByType[typeKey], "y2", actSeries.y2);
       addSeries(caByType[typeKey], "y3", actSeries.y3);
     }
-    return { caAcc, caByActivity, caByType };
+    // Activités commissionnées : seule la commission HT entre au CA (prestation de services, 706).
+    const commissionsAcc = emptyAcc();
+    for (const c of data.activiteCommissions) {
+      if (c.actif === false) continue;
+      const series: MonthlyAcc = {
+        y1: uniform(commissionHT(c, "N"), nMoisCtx.y1),
+        y2: uniform(commissionHT(c, "N1"), nMoisCtx.y2),
+        y3: uniform(commissionHT(c, "N2"), nMoisCtx.y3),
+      };
+      for (const yk of ["y1", "y2", "y3"] as YearKey[]) {
+        addSeries(caAcc, yk, series[yk]);
+        addSeries(commissionsAcc, yk, series[yk]);
+        addSeries(caByType.prestationServices, yk, series[yk]);
+      }
+      caByActivity.push({ libelle: `Commission – ${c.libelle}`, series });
+    }
+    return { caAcc, caByActivity, caByType, commissionsAcc };
   }
 
-  const { caAcc, caByActivity, caByType } = buildMonthlyCa();
+  const { caAcc, caByActivity, caByType, commissionsAcc } = buildMonthlyCa();
 
   // ── Achats & stocks ───────────────────────────────────────────────────────
   //
@@ -806,7 +824,8 @@ export function buildMonthlyCalc(
     const dotationsProvisionsAcc = simpleUniform(data.provisions);
     const reprisesAcc = simpleUniform(data.reprisesProduits);
 
-    const commissionsTotalAcc = simpleUniform(data.activiteCommissions);
+    // Commissions HT : déjà intégrées au CA (donc à la VA et à l'EBE) — exposées pour l'affichage.
+    const commissionsTotalAcc = commissionsAcc;
 
     const prodImmoAcc = emptyAcc();
     for (const p of data.productionsImmobilisees) {
@@ -838,7 +857,6 @@ export function buildMonthlyCalc(
           (dotationsAmortAcc[yk][i] ?? 0) -
           (dotationsProvisionsAcc[yk][i] ?? 0) +
           (reprisesAcc[yk][i] ?? 0) +
-          (commissionsTotalAcc[yk][i] ?? 0) +
           (prodImmoAcc[yk][i] ?? 0) +
           (transfertsAcc[yk][i] ?? 0) +
           (autresProdGestionAcc[yk][i] ?? 0) -
@@ -873,8 +891,7 @@ export function buildMonthlyCalc(
         if (!dateStr) continue;
         const r = ykAndMonthIdx(dateStr);
         if (r) {
-          interetsEmpruntsAcc[r.yk][r.idx]! +=
-            n(ligne.interesMois) + n(ligne.assuranceMois);
+          interetsEmpruntsAcc[r.yk][r.idx]! += fluxLigneEcheancier(ligne).interets;
         }
       }
     }

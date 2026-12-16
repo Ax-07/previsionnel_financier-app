@@ -1,6 +1,7 @@
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n, type YearAcc } from "@/lib/finance/utils";
 import { distribuerAmortParExercice } from "./amortissements";
+import { fluxLigneEcheancier } from "./emprunts";
 import type { FinCalcResult } from "./index";
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -304,7 +305,8 @@ export function calcEmpruntsPassif(
 
     for (const ligne of emprunt.lignesEcheancier) {
       const dl = new Date(String(ligne.dateEcheance));
-      const cap = n(ligne.capitalRembourse);
+      // Capital net : négatif pendant un différé total (intérêts capitalisés → la dette augmente)
+      const cap = fluxLigneEcheancier(ligne).capital;
 
       if (dl <= exBorne1) {
         cumY1 += cap;

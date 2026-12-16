@@ -282,10 +282,19 @@ Pour chaque activité active :
 
 ### 5.4 Commissions sur CA
 
+Le montant saisi (N, N+1, N+2) est le **volume de ventes HT réalisées pour le compte
+d'un tiers** (dépôt-vente, mandat). Source unique : `calcCommissionFlux` (`calculs/ca.ts`).
+
 ```txt
-calcCommissions(data) :
-  rows = commissions actives
-  y1 = Σ rows.montantN,  y2 = Σ rows.montantN1,  y3 = Σ rows.montantN2
+t            = tvaCommission / 100            (0 en franchise de TVA pour les flux TTC)
+base         = ventesHT                        si calculCommission = "HT"
+             = ventesHT × (1 + t)              si calculCommission = "TTC"
+commissionHT = base × tauxCommission / 100     → inscrite au CA (706), donc dans VA et EBE
+tvaCommission = commissionHT × t               → TVA collectée
+ventesTTC    = ventesHT × (1 + t)              → encaissées (uniforme, sans délai client)
+reversement  = ventesTTC − commissionHT − tvaCommission
+             → décaissé au commettant avec le délai « Règl. fo. »,
+               dette fournisseur au bilan pour la part non reversée à la clôture
 ```
 
 ### 5.5 Productions immobilisées
@@ -469,7 +478,8 @@ EBE = VA + Subventions − ImpôtsTaxes − ChargesPersonnel
 
 ```txt
 ResExpl = EBE − DotationsAmort − DotationsProvisions + Reprises
-        + Commissions + ProdImmo + Transferts + AutresProdGestion − AutresChargesGestion
+        + ProdImmo + Transferts + AutresProdGestion − AutresChargesGestion
+        (les commissions HT sont incluses dans le CA)
 ```
 
 > **Note** : le résultat d'exploitation dans le moteur mensuel (`monthly.ts`) intègre
@@ -478,7 +488,7 @@ ResExpl = EBE − DotationsAmort − DotationsProvisions + Reprises
 ### 9.4 Total produits d'exploitation
 
 ```txt
-TotalProduitsExpl = CA + Commissions + ProdImmo + Subventions + Reprises + Transferts + AutresProdGestion
+TotalProduitsExpl = CA (commissions HT incluses) + ProdImmo + Subventions + Reprises + Transferts + AutresProdGestion
 ```
 
 ### 9.5 Total charges d'exploitation
@@ -560,13 +570,28 @@ produitsFinanciers = Σ (produits financiers actifs).montantN/N1/N2
 chargesFinTotal = intérêtsEmprunts + fraisDossierEmprunts + autresChargesFinancières
 ```
 
+#### Flux d'une ligne d'échéancier (`fluxLigneEcheancier`, `calculs/emprunts.ts`)
+
+Source unique pour le compte de résultat, le plan de trésorerie, le bilan et le
+tableau de financement :
+
+```txt
+moisNumero ≤ 0 (−1 = frais de dossier, 0 = jour du déblocage) → aucun flux
+intérêts = intérêtsMois + assuranceMois                → charge financière
+capital  = −intérêts      si mensualitéTotale = 0 (différé total : intérêts capitalisés,
+                           la dette augmente, aucune sortie de trésorerie)
+         = capitalRemboursé sinon
+décaissement = intérêts + capital (= échéance réellement payée)
+Σ capital = montant emprunté
+```
+
 #### Intérêts d'emprunts (depuis échéancier)
 
 ```txt
 Pour chaque emprunt actif :
   Pour chaque ligne d'échéancier :
     yk = toExerciceKey(dateEchéance)
-    Si yk → acc[yk] += intérêtsMois + assuranceMois
+    Si yk → acc[yk] += fluxLigneEcheancier(ligne).intérêts
 ```
 
 #### Frais de dossier
@@ -583,7 +608,7 @@ Pour chaque emprunt actif avec fraisDossier > 0 :
 Pour chaque emprunt actif :
   Pour chaque ligne d'échéancier :
     yk = toExerciceKey(dateEchéance)
-    Si yk → acc[yk] += capitalRemboursé
+    Si yk → acc[yk] += fluxLigneEcheancier(ligne).capital
 ```
 
 ### 11.3 Résultat financier

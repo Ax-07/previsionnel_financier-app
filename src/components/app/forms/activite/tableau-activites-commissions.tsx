@@ -34,7 +34,7 @@ function TotauxCommissions({ rows, dossierId }: { rows: LocalActiviteCommissionR
     <tfoot className="border-t-2 border-border bg-muted/30">
       <tr>
         <td colSpan={4} className="px-2 py-1.5 text-xs font-semibold text-right text-muted-foreground">
-          Total (actifs)
+          Total ventes (actifs)
         </td>
         <td className="px-2 py-1.5 text-xs font-semibold text-right tabular-nums">
           {fmt(actifs.reduce((s, r) => s + r.montantN, 0))}
@@ -293,7 +293,7 @@ export function TableauActivitesCommissions({ dossierId, initialData }: TableauA
     <div className="space-y-3">
       <SectionHeader
         title="Activités commissionnées"
-        description="Revenus issus de commissions sur ventes ou prestations"
+        description="Saisissez les ventes HT réalisées pour le compte de tiers : seule la commission (ventes × % Comm.) entre au chiffre d'affaires ; la part du commettant lui est reversée selon le délai « Règl. fo. »."
         isDirty={isDirty}
         isSaving={isPending}
         onAdd={() => store.addActiviteCommissionRow(dossierId)}
@@ -318,11 +318,11 @@ export function TableauActivitesCommissions({ dossierId, initialData }: TableauA
             <Th className="w-8 text-center">Actif</Th>
             <Th className="min-w-40">Libellé</Th>
             <Th className="w-24">Hypothèse</Th>
-            <Th className="w-24 text-right">N</Th>
+            <Th className="w-24 text-right">Ventes N</Th>
             <Th className="w-14 text-right">% Év.</Th>
-            <Th className="w-24 text-right">N+1</Th>
+            <Th className="w-24 text-right">Ventes N+1</Th>
             <Th className="w-14 text-right">% Év.</Th>
-            <Th className="w-24 text-right">N+2</Th>
+            <Th className="w-24 text-right">Ventes N+2</Th>
             <Th className="w-20">Calc. Comm.</Th>
             <Th className="w-16 text-right">% Comm.</Th>
             <Th className="w-16 text-right">TVA Comm.</Th>

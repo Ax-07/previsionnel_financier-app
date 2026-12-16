@@ -16,7 +16,7 @@ import { HYPOTHESE_ACTIVE_DEFAULT } from "@/lib/schemas/hypothese";
 import { buildScenarioCalendar } from "./calendar";
 import { n } from "@/lib/finance/utils";
 
-import { calcCapitalRembourse } from "@/lib/finance/calculs/emprunts";
+import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { calcResExcep } from "@/lib/finance/calculs/resultats";
 import { calcAjustementNet, calcISParAnnee } from "@/lib/finance/calculs/is";
 import { calcTVA } from "@/lib/finance/calculs/calc-tva";
@@ -179,15 +179,16 @@ export function buildFinCalc(
   const dotationsAmort = sum(mc.dotationsAmort);
   const dotationsProvisions = sum(mc.dotationsProvisions);
   const reprises = sum(mc.reprises);
+  // Commissions HT : incluses dans `ca` (affichées en détail du CA)
   const commissionsTotal = sum(mc.commissionsTotal);
   const prodImmo = sum(mc.prodImmo);
   const transferts = sum(mc.transferts);
   const autresProdGestion = sum(mc.autresProdGestion);
   const autresChargesGestion = sum(mc.autresChargesGestion);
   const totalProduitsExpl: YearAcc = {
-    y1: ca.y1 + commissionsTotal.y1 + prodImmo.y1 + subventions.y1 + reprises.y1 + transferts.y1 + autresProdGestion.y1,
-    y2: ca.y2 + commissionsTotal.y2 + prodImmo.y2 + subventions.y2 + reprises.y2 + transferts.y2 + autresProdGestion.y2,
-    y3: ca.y3 + commissionsTotal.y3 + prodImmo.y3 + subventions.y3 + reprises.y3 + transferts.y3 + autresProdGestion.y3,
+    y1: ca.y1 + prodImmo.y1 + subventions.y1 + reprises.y1 + transferts.y1 + autresProdGestion.y1,
+    y2: ca.y2 + prodImmo.y2 + subventions.y2 + reprises.y2 + transferts.y2 + autresProdGestion.y2,
+    y3: ca.y3 + prodImmo.y3 + subventions.y3 + reprises.y3 + transferts.y3 + autresProdGestion.y3,
   };
   const resExpl = sum(mc.resExpl);
   const produitsFinanciers = sum(mc.produitsFinanciers);
@@ -244,7 +245,7 @@ export function buildFinCalc(
           ? ligne.dateEcheance.toISOString()
           : String(ligne.dateEcheance);
       const yk = toExerciceKey(dateStr);
-      if (yk) values[yk] += n(ligne.capitalRembourse);
+      if (yk) values[yk] += fluxLigneEcheancier(ligne).capital;
     }
     return { emprunt: { id: emprunt.id, libelle: emprunt.libelle }, values };
   });
