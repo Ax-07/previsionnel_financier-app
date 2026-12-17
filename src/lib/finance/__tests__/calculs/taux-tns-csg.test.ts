@@ -93,3 +93,33 @@ describe("Dividendes du gérant majoritaire de SARL", () => {
     expect(build("SAS").chargesPersonnel.cotisationsTNSTotal.y2).toBeCloseTo(total(0), 0);
   });
 });
+
+// ── Entreprise individuelle à l'IR ────────────────────────────────────────────
+
+describe("Entreprise individuelle à l'IR", () => {
+  const libelles = ["Allocations familiales", "Maladie-maternité", "Indemnités journalières (IJ)",
+    "Retraite (base + compl) + invalidité-décès", "CSG/CRDS", "CFP (forfait PASS)"];
+  const data = {
+    ...SCENARIO_CREATION,
+    isIS: false,
+    scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres, regimeFiscal: "IR", formeJuridique: "EI" } },
+    dirigeants: [{ id: "x", libelle: "Exploitant", hypothese: "COMMUNE", actif: true, montantN: 24_000, montantN1: 24_000,
+      montantN2: 24_000, tauxFixe: 100, exonerationTNS: null }],
+    cotisationsTNS: libelles.map((libelle) => ({ id: libelle, libelle, hypothese: "COMMUNE", actif: true, calcAuto: true,
+      montantN: 0, montantN1: 0, montantN2: 0 })),
+  } as unknown as ScenarioFinData;
+  const fc = buildFinCalc(data, DATE_DEMARRAGE);
+
+  it("la rémunération de l'exploitant n'est pas une charge : ce sont des prélèvements", () => {
+    expect(fc.chargesPersonnel.remuDirigeant.y1).toBe(0);
+    expect(fc.prelevementsExploitant.y1).toBeCloseTo(24_000, 2);
+  });
+
+  it("cotisations calculées sur le bénéfice avant cotisations (revenu brut), abattu de 26 %", () => {
+    const brut = fc.filteredData.tnsRevenuBrut!.N;
+    // revenu brut = résultat + cotisations TNS de l'exercice
+    expect(brut).toBeCloseTo(fc.resCourant.y1 + fc.resExcep.y1 + fc.chargesPersonnel.cotisationsTNSTotal.y1, 0);
+    const csg = fc.filteredData.cotisationsTNS.find((r) => r.libelle === "CSG/CRDS")!;
+    expect(Number(csg.montantN)).toBeCloseTo(brut * 0.74 * 0.097, 0);
+  });
+});

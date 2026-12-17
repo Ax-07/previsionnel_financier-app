@@ -59,6 +59,8 @@ export interface FinCalcCharges {
   creditBail: YearAcc;
   /** Remboursements de frais au personnel (inclus dans chargesExternes, PCG 625). */
   remboursementsFrais: YearAcc;
+  /** Entreprise à l'IR : rémunération de l'exploitant, prélevée sur le bénéfice (hors charges). */
+  prelevementsExploitant: YearAcc;
   /** Autres charges de personnel saisies (incluses dans chargesPersonnel.total). */
   autresChargesPersonnel: YearAcc;
   /** Participation des salariés aux résultats (PCG 691), après le résultat exceptionnel. */

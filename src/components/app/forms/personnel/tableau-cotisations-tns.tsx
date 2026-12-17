@@ -151,7 +151,8 @@ export function ParamsTNSSection({ dossierId }: { dossierId: string }) {
         />
         <span className="text-[11px] text-muted-foreground">
           SARL / EURL à l&apos;IS : les dividendes du gérant au-delà de 10 % du capital et des comptes courants
-          sont soumis à cotisations (calculées dans les états, pas dans ce tableau).
+          sont soumis à cotisations (calculées dans les états, pas dans ce tableau). Entreprise à l&apos;IR :
+          les états calculent les cotisations sur le bénéfice, et non sur la rémunération affichée ici.
         </span>
       </div>
 

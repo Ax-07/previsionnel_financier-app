@@ -121,8 +121,10 @@ export function buildSigTree(
     node("salaires_bruts", "Salaires bruts (Salariés)", fc.chargesPersonnel.salairesBruts, "normal",
       childNodes(salaireRows, "salaires_bruts"), true),
     node("charges_sociales", "Charges sociales (Salariés)", fc.chargesPersonnel.chargesPatronales, "normal", undefined, true),
-    node("remunerations_dir", "Rémunération du dirigeant", fc.chargesPersonnel.remuDirigeant, "normal",
-      childNodes(dirigeantRows, "remunerations_dir"), true),
+    ...(isIS
+      ? [node("remunerations_dir", "Rémunération du dirigeant", fc.chargesPersonnel.remuDirigeant, "normal",
+          childNodes(dirigeantRows, "remunerations_dir"), true)]
+      : []),
     node("cotisations_tns", "Cotisations TNS", fc.chargesPersonnel.cotisationsTNSTotal, "normal",
       childNodes(cotisationsRows, "cotisations_tns"), true),
     node("charges_personnel", "Charges de personnel (Total)", fc.chargesPersonnel.total, "total", undefined,

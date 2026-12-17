@@ -187,7 +187,8 @@ export function buildCRTree(
 
     node("salaires_bruts", "Salaires bruts (Salariés)", fc.chargesPersonnel.salairesBruts, "normal", childNodes(salaireRows, "salaires"), true),
     node("charges_sociales", "Charges sociales (Salariés)", fc.chargesPersonnel.chargesPatronales, "normal", undefined, true),
-    node("remunerations_dir", "Rémunération du dirigeant", fc.chargesPersonnel.remuDirigeant, "normal", childNodes(dirigeantRows, "dirigeants"), true),
+    // À l'IR, la rémunération de l'exploitant est un prélèvement : pas de charge
+    ...(isIS ? [node("remunerations_dir", "Rémunération du dirigeant", fc.chargesPersonnel.remuDirigeant, "normal", childNodes(dirigeantRows, "dirigeants"), true)] : []),
     node("cotisations_tns", "Cotisations TNS", fc.chargesPersonnel.cotisationsTNSTotal, "normal", childNodes(cotisationsRows, "cotisations_tns"), true),
     node("taxes_salaires", "Taxes assises sur les salaires", fc.chargesPersonnel.taxesSalairesTotal, "normal", childNodes(taxesSalairesRows, "taxes_sal"),
       taxesSalairesRows.length === 0,
