@@ -587,20 +587,21 @@ export async function saveMoisPaiementSalaires(
  */
 export async function fetchParamsGlobauxTNS(
   dossierId: string,
-): Promise<Pick<ParamsGlobauxTNS, "regimeSocial" | "modeCalculTNS" | "decalerEcheancierN2">> {
+): Promise<Pick<ParamsGlobauxTNS, "regimeSocial" | "modeCalculTNS" | "decalerEcheancierN2" | "partCapitalGerants">> {
   try {
     const scenarioId = await getOrCreateDefaultScenario(dossierId);
     const params = await prisma.parametresEntreprise.findUnique({
       where: { scenarioId },
-      select: { tnsRegimeSocial: true, tnsModeCalcul: true, tnsDecalerN2: true },
+      select: { tnsRegimeSocial: true, tnsModeCalcul: true, tnsDecalerN2: true, tnsPartCapitalGerants: true },
     });
     return {
       regimeSocial: (params?.tnsRegimeSocial ?? "commerce") as ParamsGlobauxTNS["regimeSocial"],
       modeCalculTNS: (params?.tnsModeCalcul ?? "DEFINITIF") as ParamsGlobauxTNS["modeCalculTNS"],
       decalerEcheancierN2: params?.tnsDecalerN2 ?? false,
+      partCapitalGerants: params ? Number(params.tnsPartCapitalGerants) : 100,
     };
   } catch {
-    return { regimeSocial: "commerce", modeCalculTNS: "DEFINITIF", decalerEcheancierN2: false };
+    return { regimeSocial: "commerce", modeCalculTNS: "DEFINITIF", decalerEcheancierN2: false, partCapitalGerants: 100 };
   }
 }
 
@@ -609,7 +610,7 @@ export async function fetchParamsGlobauxTNS(
  */
 export async function saveParamsGlobauxTNS(
   dossierId: string,
-  params: Pick<ParamsGlobauxTNS, "regimeSocial" | "modeCalculTNS" | "decalerEcheancierN2">,
+  params: Pick<ParamsGlobauxTNS, "regimeSocial" | "modeCalculTNS" | "decalerEcheancierN2" | "partCapitalGerants">,
 ): Promise<ActionResult> {
   try {
     const validRegimes = ["commerce", "artisan", "liberal"];
@@ -627,12 +628,14 @@ export async function saveParamsGlobauxTNS(
         tnsRegimeSocial: params.regimeSocial,
         tnsModeCalcul: params.modeCalculTNS,
         tnsDecalerN2: params.decalerEcheancierN2,
+        tnsPartCapitalGerants: Math.min(100, Math.max(0, params.partCapitalGerants ?? 100)),
       },
       create: {
         scenarioId,
         tnsRegimeSocial: params.regimeSocial,
         tnsModeCalcul: params.modeCalculTNS,
         tnsDecalerN2: params.decalerEcheancierN2,
+        tnsPartCapitalGerants: Math.min(100, Math.max(0, params.partCapitalGerants ?? 100)),
       },
     });
     revalidatePath(`/previsionnel/dossier/${dossierId}`);

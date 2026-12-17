@@ -80,6 +80,7 @@ export function ParamsTNSSection({ dossierId }: { dossierId: string }) {
       regimeSocial: updated.regimeSocial,
       modeCalculTNS: updated.modeCalculTNS,
       decalerEcheancierN2: updated.decalerEcheancierN2,
+      partCapitalGerants: updated.partCapitalGerants ?? 100,
     }).then((res) => {
       if (res.success) invalidateControleStores(dossierId);
     }).catch(() => null);
@@ -134,6 +135,24 @@ export function ParamsTNSSection({ dossierId }: { dossierId: string }) {
           />
           <span className="text-sm">Activer le décalage</span>
         </label>
+      </div>
+
+      {/* Part du capital des gérants (dividendes soumis à cotisations) */}
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-muted-foreground">Part du capital des gérants TNS (%)</span>
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          className="h-8 rounded border px-2 text-sm bg-background"
+          value={params.partCapitalGerants ?? 100}
+          onChange={(e) => set({ partCapitalGerants: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+        />
+        <span className="text-[11px] text-muted-foreground">
+          SARL / EURL à l&apos;IS : les dividendes du gérant au-delà de 10 % du capital et des comptes courants
+          sont soumis à cotisations (calculées dans les états, pas dans ce tableau).
+        </span>
       </div>
 
       {/* Note explicative — pleine largeur */}

@@ -20,6 +20,7 @@ import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs
 import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
 import { calcAjustementNet, calcISDetail } from "@/lib/finance/calculs/is";
 import { appliquerMontantsAutoTNS, montantsAutoTNS } from "@/lib/calcul/taux-tns";
+import { dividendesSoumisCotisationsTNS } from "@/lib/finance/calculs/tns-dividendes";
 import type { RegimeSocial } from "@/lib/schemas/personnel";
 import { seriesDividendes } from "@/lib/finance/calculs/divers-bilan";
 import {
@@ -108,20 +109,6 @@ export function buildFinCalc(
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
-  // Cotisations TNS en calcul automatique : recalculées à partir des rémunérations
-  // (les montants enregistrés peuvent dater d'une règle ou d'une saisie antérieure)
-  if (d.cotisationsTNS.some((r) => r.calcAuto)) {
-    const regime = (d.scenario?.parametres?.tnsRegimeSocial ?? "commerce") as RegimeSocial;
-    const dirigeants = d.dirigeants.map((x) => ({
-      actif: x.actif,
-      montantN: n(x.montantN),
-      montantN1: n(x.montantN1),
-      montantN2: n(x.montantN2),
-      tauxFixe: n(x.tauxFixe),
-      exonerationTNS: x.exonerationTNS ?? undefined,
-    }));
-    d.cotisationsTNS = appliquerMontantsAutoTNS(d.cotisationsTNS, montantsAutoTNS(dirigeants, regime).lignes);
-  }
   // Franchise en base de TVA : la TVA payée sur les immobilisations n'est pas
   // récupérable ; elle fait partie du coût (PCG art. 213-8), amorti et décaissé TTC.
   if (d.scenario?.parametres?.regimeTVA === "FRANCHISE") {
@@ -140,6 +127,21 @@ export function buildFinCalc(
   d.dateDemarrage = calendar.dateDebut;
   d.dureeProjection = calendar.dureeProjection;
   d.calendar = calendar;
+  // Cotisations TNS en calcul automatique : recalculées à partir des rémunérations
+  // et des dividendes soumis à cotisations (gérant majoritaire, au-delà de 10 %)
+  // (les montants enregistrés peuvent dater d'une règle ou d'une saisie antérieure)
+  if (d.cotisationsTNS.some((r) => r.calcAuto)) {
+    const regime = (d.scenario?.parametres?.tnsRegimeSocial ?? "commerce") as RegimeSocial;
+    const dirigeants = d.dirigeants.map((x) => ({
+      actif: x.actif,
+      montantN: n(x.montantN),
+      montantN1: n(x.montantN1),
+      montantN2: n(x.montantN2),
+      tauxFixe: n(x.tauxFixe),
+      exonerationTNS: x.exonerationTNS ?? undefined,
+    }));
+    d.cotisationsTNS = appliquerMontantsAutoTNS(d.cotisationsTNS, montantsAutoTNS(dirigeants, regime, dividendesSoumisCotisationsTNS(d, calendar)).lignes);
+  }
   const anneeDebut = calendar.dateDebut.getFullYear();
   const moisDebut = calendar.dateDebut.getMonth();
   const { toExerciceKey, exBorne1, exBorne2, exBorne3, pFin, pDeb } = calendar;

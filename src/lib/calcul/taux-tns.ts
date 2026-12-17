@@ -254,7 +254,8 @@ function splitCsg(total: number): { ded: number; nonded: number } {
 // CFP — PASS × taux (proratisé)
 // ─────────────────────────────────────────────────────────────────────────────
 function cfpTaux(regime: RegimeSocial): number {
-  return regime === "commerce" ? 0.0025 : regime === "artisan" ? 0.0029 : 0.0034;
+  // CFP 2026 : 0,25 % du PASS (commerçants, professions libérales), 0,29 % (artisans)
+  return regime === "artisan" ? 0.0029 : 0.0025;
 }
 function cotisCFP(regime: RegimeSocial, pro: number): number {
   return PASS_2026 * cfpTaux(regime) * pro;
@@ -730,8 +731,17 @@ export function montantsAutoTNS(
     exonerationTNS?: string;
   }>,
   regime: RegimeSocial,
+  /**
+   * Dividendes soumis à cotisations (fraction au-delà de 10 %, gérant majoritaire) :
+   * ajoutés au revenu brut ; les cotisations correspondantes sont à la charge de la
+   * société comme celles sur la rémunération.
+   */
+  dividendesSoumis: { N: number; N1: number; N2: number } = { N: 0, N1: 0, N2: 0 },
 ): { lignes: MontantsTNSLigne[]; bruts: { brutN: number; brutN1: number; brutN2: number } } {
-  const { remuN, remuN1, remuN2 } = remuTNSBase(dirigeants);
+  const base = remuTNSBase(dirigeants);
+  const remuN = base.remuN + dividendesSoumis.N;
+  const remuN1 = base.remuN1 + dividendesSoumis.N1;
+  const remuN2 = base.remuN2 + dividendesSoumis.N2;
   const acreN = detecterACRE(dirigeants);
   const simN = trouverBrutPourNet(remuN, regime, acreN, { mode: "DEFINITIF" });
   const simN1 = trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" });

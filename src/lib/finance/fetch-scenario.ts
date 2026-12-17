@@ -63,6 +63,8 @@ export async function fetchScenarioData(dossierId: string) {
           moisPaiementSalaires: true,
           tnsRegimeSocial: true,
           tnsModeCalcul: true,
+          tnsPartCapitalGerants: true,
+          formeJuridique: true,
           dateDebutExerciceN: true,
           dureePrevisionnelle: true,
           exercices: {

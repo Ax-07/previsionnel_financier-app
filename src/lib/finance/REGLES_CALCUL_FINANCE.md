@@ -1481,3 +1481,18 @@ Module : calculs/charges-personnel.ts (table ligne_charge_personnel + Divers)
   Calcul automatique de la réserve spéciale de participation : non disponible
   (case masquée), montant à saisir
 ```
+
+## Annexe — Cotisations TNS (réforme de l'assiette unique, 2026)
+
+```
+Assiette unique (cotisations et CSG-CRDS) = revenu brut − abattement 26 %
+  (abattement borné entre 1,76 % et 130 % du PASS)
+Revenu brut = rémunération nette du gérant + cotisations (net → brut par dichotomie)
+            + dividendes soumis à cotisations (gérant majoritaire SARL/EURL/SELARL/SELURL à l'IS) :
+              part du gérant au-delà de 10 % de (capital + comptes courants) à la clôture
+              précédente ; part = paramètre TNS « part du capital des gérants »
+CSG-CRDS = 9,7 % de l'assiette (6,8 % déductible, 2,9 % non déductible)
+CFP = 0,25 % du PASS (commerçants, libéraux), 0,29 % (artisans)
+Lignes en calcul automatique : recalculées par le moteur (montantsAutoTNS), le même
+revenu servant au compte de résultat, à la trésorerie forfaitaire et à la dette URSSAF.
+```
