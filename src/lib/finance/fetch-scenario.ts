@@ -254,6 +254,8 @@ export async function fetchScenarioData(dossierId: string) {
     dividendes,
     lignesChargesPersonnel,
     deblocagesParticipation,
+    /** Revenu brut TNS par exercice (avant abattement), fixé par le pipeline. */
+    tnsRevenuBrut: null as null | { N: number; N1: number; N2: number },
   };
 }
 

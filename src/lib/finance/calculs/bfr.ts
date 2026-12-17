@@ -158,7 +158,8 @@ function calcDettesPersonnelTNS(
     lastPersonnelY3 += sumLastMonths(b3, delaiPaie, nMoisCtx.y3) * (1 + tCotPat);
   }
 
-  for (const d of (data.dirigeants ?? []).filter((d) => d.actif !== false)) {
+  // À l'IR, pas de dette : les prélèvements de l'exploitant sont faits au comptant
+  for (const d of (data.isIS ? (data.dirigeants ?? []) : []).filter((d) => d.actif !== false)) {
     const b1 = salarieMonthlyBrut(n(d.montantN), d.detailMensuelN, moisDebut, nMoisCtx.y1);
     const b2 = salarieMonthlyBrut(n(d.montantN1), d.detailMensuelN1, moisDebut, nMoisCtx.y2);
     const b3 = salarieMonthlyBrut(n(d.montantN2), d.detailMensuelN2, moisDebut, nMoisCtx.y3);
@@ -213,9 +214,11 @@ function calcDettesPersonnelTNS(
     const remuN1 = base.remuN1 + divSoumis.N1;
     const remuN2 = base.remuN2 + divSoumis.N2;
     const acreN = detecterACRE(tnsDir);
-    const brutN  = trouverBrutPourNet(remuN,  regime, acreN,  { mode: "DEFINITIF" }).brut;
-    const brutN1 = trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" }).brut;
-    const brutN2 = trouverBrutPourNet(remuN2, regime, false, { mode: "DEFINITIF" }).brut;
+    // Revenu brut fixé par le pipeline (IS : net → brut + dividendes ; IR : bénéfice)
+    const rb = data.tnsRevenuBrut;
+    const brutN  = rb ? rb.N  : trouverBrutPourNet(remuN,  regime, acreN,  { mode: "DEFINITIF" }).brut;
+    const brutN1 = rb ? rb.N1 : trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" }).brut;
+    const brutN2 = rb ? rb.N2 : trouverBrutPourNet(remuN2, regime, false, { mode: "DEFINITIF" }).brut;
     // Fix H4 : try/catch — un échec de simulerTresorerieUrssafSur3Ans ne doit
     // pas rendre l'onglet BFR entièrement inutilisable.
     let treso: ReturnType<typeof simulerTresorerieUrssafSur3Ans>;

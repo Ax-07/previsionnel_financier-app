@@ -19,7 +19,12 @@ import { buildScenarioCalendar } from "./calendar";
 import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
 import { calcAjustementNet, calcISDetail } from "@/lib/finance/calculs/is";
-import { appliquerMontantsAutoTNS, montantsAutoTNS } from "@/lib/calcul/taux-tns";
+import {
+  appliquerMontantsAutoTNS,
+  detecterACRE,
+  lignesAutoTNSDepuisBruts,
+  montantsAutoTNS,
+} from "@/lib/calcul/taux-tns";
 import { dividendesSoumisCotisationsTNS } from "@/lib/finance/calculs/tns-dividendes";
 import type { RegimeSocial } from "@/lib/schemas/personnel";
 import { seriesDividendes } from "@/lib/finance/calculs/divers-bilan";
@@ -127,10 +132,13 @@ export function buildFinCalc(
   d.dateDemarrage = calendar.dateDebut;
   d.dureeProjection = calendar.dureeProjection;
   d.calendar = calendar;
-  // Cotisations TNS en calcul automatique : recalculées à partir des rémunérations
-  // et des dividendes soumis à cotisations (gérant majoritaire, au-delà de 10 %)
-  // (les montants enregistrés peuvent dater d'une règle ou d'une saisie antérieure)
-  if (d.cotisationsTNS.some((r) => r.calcAuto)) {
+  // Cotisations TNS en calcul automatique : recalculées par le moteur (les montants
+  // enregistrés peuvent dater d'une règle ou d'une saisie antérieure).
+  // Revenu brut (avant abattement de 26 %, CSS art. L. 131-6 et L. 136-3) :
+  // - société à l'IS : rémunération nette du gérant + cotisations (net → brut)
+  //   + dividendes soumis (gérant majoritaire, au-delà de 10 %) ;
+  // - entreprise à l'IR : bénéfice avant cotisations sociales de l'exploitant.
+  if (d.dirigeants.some((x) => x.actif !== false)) {
     const regime = (d.scenario?.parametres?.tnsRegimeSocial ?? "commerce") as RegimeSocial;
     const dirigeants = d.dirigeants.map((x) => ({
       actif: x.actif,
@@ -140,7 +148,23 @@ export function buildFinCalc(
       tauxFixe: n(x.tauxFixe),
       exonerationTNS: x.exonerationTNS ?? undefined,
     }));
-    d.cotisationsTNS = appliquerMontantsAutoTNS(d.cotisationsTNS, montantsAutoTNS(dirigeants, regime, dividendesSoumisCotisationsTNS(d, calendar)).lignes);
+    let lignes;
+    if (d.isIS) {
+      const r = montantsAutoTNS(dirigeants, regime, dividendesSoumisCotisationsTNS(d, calendar));
+      lignes = r.lignes;
+      d.tnsRevenuBrut = { N: r.bruts.brutN, N1: r.bruts.brutN1, N2: r.bruts.brutN2 };
+    } else {
+      // Bénéfice avant cotisations : résultat (charges admises fiscalement) + cotisations TNS
+      const pre = buildMonthlyCalc(d, calendar.dateDebut, { y1: 0, y2: 0, y3: 0 });
+      const ajust = calcAjustementNet(d);
+      const tot = (a: readonly number[]) => a.reduce((x, y) => x + y, 0);
+      const brut = (yk: "y1" | "y2" | "y3") =>
+        Math.max(0, tot(pre.resCourant[yk]) + tot(pre.resExcep[yk]) + tot(pre.cotisationsTNS[yk]) + ajust[yk]);
+      const bruts = { brutN: brut("y1"), brutN1: brut("y2"), brutN2: brut("y3") };
+      lignes = lignesAutoTNSDepuisBruts(bruts, regime, detecterACRE(dirigeants));
+      d.tnsRevenuBrut = { N: bruts.brutN, N1: bruts.brutN1, N2: bruts.brutN2 };
+    }
+    d.cotisationsTNS = appliquerMontantsAutoTNS(d.cotisationsTNS, lignes);
   }
   const anneeDebut = calendar.dateDebut.getFullYear();
   const moisDebut = calendar.dateDebut.getMonth();
@@ -217,6 +241,15 @@ export function buildFinCalc(
   const fournitures = sum(mc.fournitures);
   const creditBail = sum(mc.creditBail);
   const remboursementsFrais = sum(mc.remboursementsFrais);
+  // À l'IR : rémunération de l'exploitant = prélèvements sur le bénéfice (hors charges)
+  const prelevementsExploitant = { y1: 0, y2: 0, y3: 0 };
+  if (!d.isIS) {
+    for (const x of d.dirigeants.filter((x) => x.actif !== false)) {
+      prelevementsExploitant.y1 += n(x.montantN);
+      prelevementsExploitant.y2 += n(x.montantN1);
+      prelevementsExploitant.y3 += n(x.montantN2);
+    }
+  }
   const autresChargesPersonnel = sum(mc.autresChargesPersonnel);
   const versementsParticipation = seriesVersementsParticipation(
     d.deblocagesParticipation, calendar.dureesMois, (x) => calendar.dateToSlot(x),
@@ -355,6 +388,7 @@ export function buildFinCalc(
     services,
     creditBail,
     remboursementsFrais,
+    prelevementsExploitant,
     autresChargesPersonnel,
     participation,
     versementsParticipation,

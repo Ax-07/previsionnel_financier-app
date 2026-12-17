@@ -747,7 +747,23 @@ export function montantsAutoTNS(
   const simN1 = trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" });
   const simN2 = trouverBrutPourNet(remuN2, regime, false, { mode: "DEFINITIF" });
   const bruts = { brutN: simN.brut, brutN1: simN1.brut, brutN2: simN2.brut };
-  const six = calculerMontantsTNS(bruts.brutN, bruts.brutN1, bruts.brutN2, regime, acreN, 360, 360, 360, "DEFINITIF");
+  return { lignes: lignesAutoTNSDepuisBruts(bruts, regime, acreN), bruts };
+}
+
+/**
+ * Lignes automatiques (8) à partir des revenus bruts (avant abattement de 26 %).
+ * Entreprise individuelle à l'IR : revenu brut = bénéfice avant cotisations sociales
+ * et CSG déductible (CSS art. L. 131-6 et L. 136-3).
+ */
+export function lignesAutoTNSDepuisBruts(
+  bruts: { brutN: number; brutN1: number; brutN2: number },
+  regime: RegimeSocial,
+  acreN: boolean,
+): MontantsTNSLigne[] {
+  const six = calculerMontantsTNS(
+    Math.max(0, bruts.brutN), Math.max(0, bruts.brutN1), Math.max(0, bruts.brutN2),
+    regime, acreN, 360, 360, 360, "DEFINITIF",
+  );
   // Ligne 4 = CSG déductible (6,8 %) + CFP ; ligne 5 = CSG non déductible + CRDS (2,9 %)
   const csg = (k: "montantN" | "montantN1" | "montantN2") =>
     rd((six[5]![k] * TAUX_CSG_TOTAL) / TAUX_CSG_NONDED);
@@ -761,7 +777,7 @@ export function montantsAutoTNS(
     montantN1: rd(six[4]!.montantN1 + six[5]!.montantN1 - csgLigne.montantN1),
     montantN2: rd(six[4]!.montantN2 + six[5]!.montantN2 - csgLigne.montantN2),
   };
-  return { lignes: [...six, csgLigne, cfpLigne], bruts };
+  return [...six, csgLigne, cfpLigne];
 }
 
 /**

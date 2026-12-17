@@ -1496,3 +1496,15 @@ CFP = 0,25 % du PASS (commerçants, libéraux), 0,29 % (artisans)
 Lignes en calcul automatique : recalculées par le moteur (montantsAutoTNS), le même
 revenu servant au compte de résultat, à la trésorerie forfaitaire et à la dette URSSAF.
 ```
+
+## Annexe — Entreprise à l'IR (exploitant individuel, société de personnes)
+
+```
+Rémunération de l'exploitant (onglet Dirigeant) : prélèvement sur le bénéfice, pas une
+  charge (BOI-BIC-CHG-40-40-10) ; décaissée au mois saisi ; imputée sur le compte de
+  l'exploitant (capitaux propres) ; emploi au plan / tableau de financement
+Cotisations TNS : charges déductibles (CGI art. 154 bis) ; revenu brut = bénéfice
+  (charges admises fiscalement, ajustements fiscaux compris) avant cotisations sociales
+  obligatoires et facultatives, puis abattement de 26 % (CSS art. L. 131-6, L. 136-3)
+Pas d'IS (l'impôt sur le revenu est celui de l'exploitant, hors entreprise)
+```

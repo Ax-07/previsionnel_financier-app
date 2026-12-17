@@ -776,7 +776,10 @@ export function buildMonthlyCalc(
       }
       return acc;
     })();
-    const remuDirigeantAcc = simpleUniform(data.dirigeants);
+    // À l'IR (entreprise individuelle, société de personnes), la rémunération de
+    // l'exploitant / associé est un prélèvement sur le bénéfice, pas une charge
+    // (BOI-BIC-CHG-40-40-10) : elle sort du compte de résultat.
+    const remuDirigeantAcc = data.isIS ? simpleUniform(data.dirigeants) : emptyAcc();
     const cotisationsTNSAcc = simpleUniform(data.cotisationsTNS);
     const taxesSalairesAcc = simpleUniform(data.taxesSalaires);
     const chargesPersonnelAcc = { y1: zeroSeries(nMoisCtx.y1), y2: zeroSeries(nMoisCtx.y2), y3: zeroSeries(nMoisCtx.y3) };

@@ -283,6 +283,7 @@ export interface FinancementBaseResult {
   /** Réductions de capital remboursées aux associés (emploi). */
   reductionCapital: Record<FinKey, number>;
   dividendes: Record<FinKey, number>;
+  prelevementsExploitant: Record<FinKey, number>;
   /** Total des ressources = apports + CC + emprunts + CAF + subventions. */
   totalRessources: Record<FinKey, number>;
 }
@@ -334,6 +335,8 @@ export function buildFinancementBase(
   const reductionCapital: Record<FinKey, number> = { y0: 0, ...red };
   // Dividendes versés aux associés
   const dividendes: Record<FinKey, number> = { y0: 0, ...fc.dividendes };
+  // Prélèvements de l'exploitant (entreprise à l'IR)
+  const prelevementsExploitant: Record<FinKey, number> = { y0: 0, ...fc.prelevementsExploitant };
 
   const totalRessources: Record<FinKey, number> = {
     y0: apportsCapital.y0 + apportsCC.y0 + nouveauxEmprunts.y0 + caf.y0 + subventionsInvest.y0 + cessionsImmo.y0,
@@ -361,6 +364,7 @@ export function buildFinancementBase(
     pretsAccordes,
     reductionCapital,
     dividendes,
+    prelevementsExploitant,
     totalRessources,
   };
 }

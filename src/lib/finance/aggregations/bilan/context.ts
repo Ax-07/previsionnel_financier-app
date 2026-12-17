@@ -54,6 +54,8 @@ export interface BilanContext {
   capitauxOuverture: YearAcc;
   comptesCoursants: YearAcc;
   reportANouveau: YearAcc;
+  /** Entreprise à l'IR : prélèvements cumulés de l'exploitant (inclus dans le report à nouveau). */
+  prelevementsCumul: YearAcc;
   /** Subventions d'investissement nettes des quotes-parts virées au résultat. */
   subventionsInvest: YearAcc;
   capitauxPropres: YearAcc;
@@ -136,10 +138,16 @@ export function buildBilanContext(
   );
   const { capitalSocial, comptesCoursants, subventionsInvest } = cp;
   // Dividendes versés (cumul) : prélevés sur les réserves et le report à nouveau
+  // et prélèvements de l'exploitant (entreprise à l'IR), imputés sur son compte
+  const prelevementsCumul: YearAcc = {
+    y1: fc.prelevementsExploitant.y1,
+    y2: fc.prelevementsExploitant.y1 + fc.prelevementsExploitant.y2,
+    y3: fc.prelevementsExploitant.y1 + fc.prelevementsExploitant.y2 + fc.prelevementsExploitant.y3,
+  };
   const dividendesCumul: YearAcc = {
-    y1: fc.dividendes.y1,
-    y2: fc.dividendes.y1 + fc.dividendes.y2,
-    y3: fc.dividendes.y1 + fc.dividendes.y2 + fc.dividendes.y3,
+    y1: fc.dividendes.y1 + prelevementsCumul.y1,
+    y2: fc.dividendes.y1 + fc.dividendes.y2 + prelevementsCumul.y2,
+    y3: fc.dividendes.y1 + fc.dividendes.y2 + fc.dividendes.y3 + prelevementsCumul.y3,
   };
   const reportANouveau: YearAcc = {
     y1: cp.reportANouveau.y1 - dividendesCumul.y1,
@@ -228,6 +236,7 @@ export function buildBilanContext(
     comptesCoursants,
     reportANouveau,
     subventionsInvest,
+    prelevementsCumul,
     capitauxPropres,
     disponibilites,
     decouvert,

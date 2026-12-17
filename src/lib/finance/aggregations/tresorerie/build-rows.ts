@@ -117,7 +117,7 @@ export function buildTresorerieRows(input: TresorerieRowsInput): TresorerieRow[]
       children: [
         mkRow("dec-salaires", "Salaires nets", "indent", dec.decSalairesNets, { hideIfZero: true }),
         mkRow("dec-charges-soc", "Charges sociales", "indent", dec.decChargesSociales, { hideIfZero: true }),
-        mkRow("dec-dirigeant", "Rémunération dirigeant", "indent", dec.decRemuDirigeant, { hideIfZero: true }),
+        mkRow("dec-dirigeant", "Rémunération dirigeant / prélèvements de l'exploitant", "indent", dec.decRemuDirigeant, { hideIfZero: true }),
         mkRow("dec-tns", "Cotisations TNS", "indent", dec.decCotisationsTNS, { hideIfZero: true }),
         mkRow("dec-taxes-sal", "Taxes assises sur salaires", "indent", dec.decTaxesSalaires, { hideIfZero: true }),
       ],

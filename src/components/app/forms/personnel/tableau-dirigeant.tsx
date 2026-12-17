@@ -397,7 +397,7 @@ export function TableauDirigeant({
       <section className="flex flex-col gap-4">
         <SectionHeader
           title="Rémunération du dirigeant"
-          description="Rémunération TNS ou assimilé salarié avec projections et options"
+          description="Rémunération TNS avec projections et options. Entreprise à l'IR : prélèvements de l'exploitant, hors charges (cotisations calculées sur le bénéfice)."
           icon={<UserCog className="h-4 w-4" />}
           isDirty={isDirty}
           isSaving={isPending}

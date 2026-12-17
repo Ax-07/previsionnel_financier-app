@@ -742,6 +742,21 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
         dateN: null, montantN: 0, dateN1: "2027-06-30", montantN1: cle === "FORFAIT_SANS_DIV" ? 0 : 12000, dateN2: "2028-06-30", montantN2: 12000 }],
     }),
   ])),
+  // Entreprise individuelle à l'IR : prélèvements, cotisations sur le bénéfice
+  ...Object.fromEntries((["DEFINITIF", "DEBUT_ACTIVITE_FORFAIT"] as const).map((mode) => [
+    `entreprise individuelle à l'IR (${mode})`,
+    scenario({
+      isIS: false,
+      scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres,
+        regimeFiscal: "IR", formeJuridique: "EI", tnsModeCalcul: mode } },
+      dirigeants: [{ id: "x", libelle: "Exploitant", hypothese: "COMMUNE", actif: true, montantN: 24000, montantN1: 30000,
+        montantN2: 30000, tauxFixe: 100, exonerationTNS: null }],
+      cotisationsTNS: [...["Allocations familiales", "Maladie-maternité", "Indemnités journalières (IJ)",
+        "Retraite (base + compl) + invalidité-décès", "CSG/CRDS", "CFP (forfait PASS)"].map((libelle) => ({
+        id: libelle, libelle, hypothese: "COMMUNE", actif: true, calcAuto: true, montantN: 0, montantN1: 0, montantN2: 0 })),
+        { id: "madelin", libelle: "Madelin", hypothese: "COMMUNE", actif: true, calcAuto: false, montantN: 1200, montantN1: 1200, montantN2: 1200 }],
+    }),
+  ])),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],

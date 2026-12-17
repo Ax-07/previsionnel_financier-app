@@ -516,11 +516,10 @@ export function calcDecaissements(
     moisPaiementSalaires,
     nMoisCtx,
   );
-  const decRemuDirigeant = shiftYk3(
-    { y1: remuDirigeantY1, y2: remuDirigeantY2, y3: remuDirigeantY3 },
-    moisPaiementSalaires,
-    nMoisCtx,
-  );
+  // À l'IR : prélèvements de l'exploitant, au mois où ils sont faits (pas de paie)
+  const decRemuDirigeant = data.isIS
+    ? shiftYk3({ y1: remuDirigeantY1, y2: remuDirigeantY2, y3: remuDirigeantY3 }, moisPaiementSalaires, nMoisCtx)
+    : { y1: remuDirigeantY1, y2: remuDirigeantY2, y3: remuDirigeantY3 };
   const decCotisationsTNS = (() => {
     // En mode "Début d'activité forfait", le calendrier encaissé URSSAF diffère
     // des charges définitives (forfait N + régularisation décalée en N+1/N+2).
@@ -547,9 +546,11 @@ export function calcDecaissements(
       const remuN1 = base.remuN1 + divSoumis.N1;
       const remuN2 = base.remuN2 + divSoumis.N2;
       const acreN = detecterACRE(tnsDir);
-      const simN  = trouverBrutPourNet(remuN,  tnsRegimeSocial, acreN,  { mode: "DEFINITIF" });
-      const simN1 = trouverBrutPourNet(remuN1, tnsRegimeSocial, false, { mode: "DEFINITIF" });
-      const simN2 = trouverBrutPourNet(remuN2, tnsRegimeSocial, false, { mode: "DEFINITIF" });
+      // Revenu brut fixé par le pipeline (IS : net → brut + dividendes ; IR : bénéfice)
+      const rb = data.tnsRevenuBrut;
+      const simN  = rb ? { brut: rb.N }  : trouverBrutPourNet(remuN,  tnsRegimeSocial, acreN,  { mode: "DEFINITIF" });
+      const simN1 = rb ? { brut: rb.N1 } : trouverBrutPourNet(remuN1, tnsRegimeSocial, false, { mode: "DEFINITIF" });
+      const simN2 = rb ? { brut: rb.N2 } : trouverBrutPourNet(remuN2, tnsRegimeSocial, false, { mode: "DEFINITIF" });
       const treso = simulerTresorerieUrssafSur3Ans({
         brutN: simN.brut, brutN1: simN1.brut, brutN2: simN2.brut,
         regime: tnsRegimeSocial, acreN,
