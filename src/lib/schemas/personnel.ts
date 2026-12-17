@@ -38,12 +38,14 @@ export const paramsGlobauxTNSSchema = z.object({
   regimeSocial:         z.enum(["commerce", "artisan", "liberal"]).default("commerce"),
   decalerEcheancierN2:  z.boolean().default(false),
   modeCalculTNS:        z.enum(["DEFINITIF", "DEBUT_ACTIVITE_FORFAIT"]).default("DEFINITIF"),
+  /** Part du capital détenue par le(s) gérant(s) TNS, en % (dividendes soumis à cotisations). */
+  partCapitalGerants:   z.number().min(0).max(100).default(100),
 });
 
 export type ParamsGlobauxTNS = z.infer<typeof paramsGlobauxTNSSchema>;
 
 export function createDefaultParamsGlobauxTNS(): ParamsGlobauxTNS {
-  return { regimeSocial: "commerce", decalerEcheancierN2: false, modeCalculTNS: "DEFINITIF" };
+  return { regimeSocial: "commerce", decalerEcheancierN2: false, modeCalculTNS: "DEFINITIF", partCapitalGerants: 100 };
 }
 
 // ── Paramètres globaux (rémunération des salariés) ───────────────────────────

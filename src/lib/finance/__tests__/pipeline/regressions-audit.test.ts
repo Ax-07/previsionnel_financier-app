@@ -727,6 +727,21 @@ const CAS_COHERENTS: Record<string, ScenarioFinData> = {
     deblocagesParticipation: [{ id: "dp", libelle: "Participation", hypothese: "COMMUNE", actif: true, type: "DEBLOCAGE_PARTICIPATION",
       dateN: null, montantN: 0, dateN1: "2027-05-31", montantN1: 4000, dateN2: "2028-05-31", montantN2: 5000 }],
   }),
+  // Gérant majoritaire TNS : dividendes soumis à cotisations
+  ...Object.fromEntries((["DEFINITIF", "DEBUT_ACTIVITE_FORFAIT", "FORFAIT_SANS_DIV"] as const).map((m) => [m === "FORFAIT_SANS_DIV" ? "DEBUT_ACTIVITE_FORFAIT" : m, m] as const).map(([mode, cle]) => [
+    `gérant majoritaire SARL avec dividendes (${cle})`,
+    scenario({
+      scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres,
+        formeJuridique: "SARL", tnsModeCalcul: mode, tnsPartCapitalGerants: 100 } },
+      dirigeants: [{ id: "g", libelle: "Gérant", hypothese: "COMMUNE", actif: true, montantN: 24000, montantN1: 30000,
+        montantN2: 30000, tauxFixe: 100, exonerationTNS: null }],
+      cotisationsTNS: ["Allocations familiales", "Maladie-maternité", "Indemnités journalières (IJ)",
+        "Retraite (base + compl) + invalidité-décès", "CSG/CRDS", "CFP (forfait PASS)"].map((libelle) => ({
+        id: libelle, libelle, hypothese: "COMMUNE", actif: true, calcAuto: true, montantN: 0, montantN1: 0, montantN2: 0 })),
+      dividendes: [{ id: "dv", libelle: "Dividendes", hypothese: "COMMUNE", actif: true, type: "DIVIDENDE",
+        dateN: null, montantN: 0, dateN1: "2027-06-30", montantN1: cle === "FORFAIT_SANS_DIV" ? 0 : 12000, dateN2: "2028-06-30", montantN2: 12000 }],
+    }),
+  ])),
   "charges et impôts désactivés": scenario({
     services: [ligne({ actif: false, frequence: "MENSUELLE", tauxTVA: 20, detailCalc: null })],
     impotsTaxes: [ligne({ actif: false, frequence: "ANNUELLE", detailCalc: null })],

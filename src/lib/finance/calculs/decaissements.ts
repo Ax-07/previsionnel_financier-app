@@ -7,6 +7,7 @@
  * Fonctions pures, testables unitairement.
  */
 
+import { dividendesSoumisCotisationsTNS } from "@/lib/finance/calculs/tns-dividendes";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { n } from "@/lib/finance/utils";
 import {
@@ -537,7 +538,14 @@ export function calcDecaissements(
         tauxFixe: n(d.tauxFixe),
         exonerationTNS: d.exonerationTNS ?? undefined,
       }));
-      const { remuN, remuN1, remuN2 } = remuTNSBase(tnsDir);
+      const base = remuTNSBase(tnsDir);
+      // Mêmes revenus que le compte de résultat : rémunération + dividendes soumis
+      const divSoumis = data.calendar
+        ? dividendesSoumisCotisationsTNS(data, data.calendar)
+        : { N: 0, N1: 0, N2: 0 };
+      const remuN = base.remuN + divSoumis.N;
+      const remuN1 = base.remuN1 + divSoumis.N1;
+      const remuN2 = base.remuN2 + divSoumis.N2;
       const acreN = detecterACRE(tnsDir);
       const simN  = trouverBrutPourNet(remuN,  tnsRegimeSocial, acreN,  { mode: "DEFINITIF" });
       const simN1 = trouverBrutPourNet(remuN1, tnsRegimeSocial, false, { mode: "DEFINITIF" });

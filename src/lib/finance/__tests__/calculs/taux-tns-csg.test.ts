@@ -56,3 +56,40 @@ describe("Cotisations TNS en calcul automatique dans le moteur", () => {
     expect(auto[6]!.montantN).toBeCloseTo(montantsAutoTNS([{ ...dirigeant, exonerationTNS: undefined }], "commerce").bruts.brutN * 0.74 * 0.097, 0);
   });
 });
+
+// ── Dividendes du gérant majoritaire soumis à cotisations (règle des 10 %) ─────
+
+describe("Dividendes du gérant majoritaire de SARL", () => {
+  const dirigeant = { id: "d", libelle: "Gérant", hypothese: "COMMUNE", actif: true, montantN: 30_000, montantN1: 30_000,
+    montantN2: 30_000, tauxFixe: 100, exonerationTNS: null };
+  const libelles = ["Allocations familiales", "Maladie-maternité", "Indemnités journalières (IJ)",
+    "Retraite (base + compl) + invalidité-décès", "CSG/CRDS", "CFP (forfait PASS)"];
+  const lignesTNS = libelles.map((libelle) => ({ id: libelle, libelle, hypothese: "COMMUNE", actif: true, calcAuto: true,
+    montantN: 0, montantN1: 0, montantN2: 0 }));
+  const dividendes = [{ id: "div", libelle: "Dividendes", hypothese: "COMMUNE", actif: true, type: "DIVIDENDE",
+    dateN: null, montantN: 0, dateN1: "2027-06-30", montantN1: 10_000, dateN2: null, montantN2: 0 }];
+  const apports = [{ id: "a", libelle: "Capital", type: "CAPITAL", montant: 5_000, dateApport: "2026-01-01", hypothese: "COMMUNE" }];
+  const build = (forme: string, part = 100) => buildFinCalc({
+    ...SCENARIO_CREATION,
+    scenario: { ...SCENARIO_CREATION.scenario, parametres: { ...SCENARIO_CREATION.scenario.parametres, formeJuridique: forme, tnsPartCapitalGerants: part } },
+    dirigeants: [dirigeant], cotisationsTNS: lignesTNS, dividendes, apports,
+  } as unknown as ScenarioFinData, DATE_DEMARRAGE);
+  const total = (D: number) => {
+    const l = montantsAutoTNS([{ ...dirigeant, exonerationTNS: undefined }], "commerce", { N: 0, N1: D, N2: 0 }).lignes;
+    return [0, 1, 2, 3, 6, 7].reduce((s, i) => s + l[i]!.montantN1, 0);
+  };
+
+  it("SARL : la part des dividendes au-delà de 10 % du capital entre dans le revenu", () => {
+    // 10 000 − 10 % × 5 000 = 9 500 € soumis
+    expect(build("SARL").chargesPersonnel.cotisationsTNSTotal.y2).toBeCloseTo(total(9_500), 0);
+    expect(total(9_500)).toBeGreaterThan(total(0));
+  });
+
+  it("gérant détenant 60 % : 60 % des dividendes, seuil sur 60 % du capital", () => {
+    expect(build("SARL", 60).chargesPersonnel.cotisationsTNSTotal.y2).toBeCloseTo(total(6_000 - 300), 0);
+  });
+
+  it("SAS : pas de cotisations sur les dividendes", () => {
+    expect(build("SAS").chargesPersonnel.cotisationsTNSTotal.y2).toBeCloseTo(total(0), 0);
+  });
+});

@@ -1,3 +1,4 @@
+import { dividendesSoumisCotisationsTNS } from "@/lib/finance/calculs/tns-dividendes";
 import { subventionsAuBilan } from "@/lib/finance/calculs/subventions";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import { calcCommissionFlux } from "@/lib/finance/calculs/ca";
@@ -203,7 +204,14 @@ function calcDettesPersonnelTNS(
         tauxFixe: n(d.tauxFixe),
         exonerationTNS: d.exonerationTNS ?? undefined,
       }));
-    const { remuN, remuN1, remuN2 } = remuTNSBase(tnsDir);
+    const base = remuTNSBase(tnsDir);
+    // Mêmes revenus que le compte de résultat et la trésorerie : rémunération + dividendes soumis
+    const divSoumis = data.calendar
+      ? dividendesSoumisCotisationsTNS(data, data.calendar)
+      : { N: 0, N1: 0, N2: 0 };
+    const remuN = base.remuN + divSoumis.N;
+    const remuN1 = base.remuN1 + divSoumis.N1;
+    const remuN2 = base.remuN2 + divSoumis.N2;
     const acreN = detecterACRE(tnsDir);
     const brutN  = trouverBrutPourNet(remuN,  regime, acreN,  { mode: "DEFINITIF" }).brut;
     const brutN1 = trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" }).brut;
