@@ -7,7 +7,7 @@ import { gapCursor } from "prosemirror-gapcursor";
 import { schema } from "./schema";
 import { buildKeymap, baseKeymap } from "./keymap";
 import { buildInputRules } from "./inputrules";
-import { createDemoDoc } from "./demoContent";
+import { createTemplateDoc } from "./templateContent";
 import { createPaginationPlugins } from "./pagination/paginationPlugin";
 import type { PaginationOptions } from "./pagination/paginationPlugin";
 import { A4_PAGE_SIZE } from "./pagination/constant";
@@ -23,7 +23,7 @@ export const createEditorState = (
 ): EditorState =>
   EditorState.create({
     schema,
-    doc: existingDoc ?? createDemoDoc(),
+    doc: existingDoc ?? createTemplateDoc(),
     plugins: [
       buildInputRules(schema),
       keymap(buildKeymap(schema)),

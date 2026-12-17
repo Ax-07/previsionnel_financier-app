@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { TAILLE_MAX_IMAGE } from "../content-images";
 import React, { useRef, useState } from "react";
 import { LayoutTemplate, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,7 +35,7 @@ const ZONE_LABELS: Record<LayoutZone, string> = {
 const BG_SIZE_LABELS: Record<PageBackgroundSize, string> = {
   cover: "Remplir",
   contain: "Adapter",
-  tile: "Mosaique",
+  tile: "Mosaïque",
 };
 
 const POSITION_LABELS: Record<NonNullable<MarginImageOptions["position"]>, string> = {
@@ -85,7 +87,7 @@ function OpacityInput({
         value={value}
         onChange={(event) => onChange(parseFloat(event.target.value))}
         className="flex-1 accent-primary"
-        aria-label="Opacite"
+        aria-label="Opacité"
       />
       <span className="w-9 text-right text-xs text-muted-foreground">
         {Math.round(value * 100)}%
@@ -111,7 +113,11 @@ function ImageFileInput({
     const file = event.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) return;
-    if (file.size > 10 * 1024 * 1024) return;
+    if (file.size > TAILLE_MAX_IMAGE) {
+      toast.error(`Image trop lourde (${(file.size / 1024 / 1024).toFixed(1)} Mo) : 2 Mo maximum. Compressez-la avant de l'insérer.`);
+      event.target.value = "";
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -425,7 +431,7 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Opacite</Label>
+            <Label className="text-xs">Opacité</Label>
             <OpacityInput
               value={bgOpacity}
               onChange={(value) => {
@@ -469,7 +475,7 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
             }}
           />
           <div className="space-y-1.5">
-            <Label className="text-xs">Opacite</Label>
+            <Label className="text-xs">Opacité</Label>
             <OpacityInput
               value={banner.opacity}
               onChange={(opacity) => {
@@ -542,7 +548,7 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs">Opacite</Label>
+          <Label className="text-xs">Opacité</Label>
           <OpacityInput
             value={opacity}
             onChange={(nextOpacity) => {
@@ -586,7 +592,7 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
         <div className="px-4 pb-2 pt-3">
           <p className="text-sm font-semibold">Mise en page du document</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Cliquez une zone de page pour choisir son image decorative.
+            Cliquez une zone de page pour choisir son image décorative.
           </p>
         </div>
         <Separator />
@@ -599,9 +605,9 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
               className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
             />
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Table des matieres en page 2</span>
+              <span className="block text-sm font-medium">Table des matières en page 2</span>
               <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-                La page 1 reste la page de garde, puis une table des matieres est generee avant le contenu.
+                La page 1 reste la page de garde, puis une table des matières est générée avant le contenu.
               </span>
             </span>
           </label>
@@ -641,7 +647,7 @@ export const PageBackgroundControl: React.FC<PageBackgroundControlProps> = ({
             <div className="mb-3">
               <p className="text-sm font-medium">{ZONE_LABELS[selectedZone]}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Reglages de la zone selectionnee.
+                Réglages de la zone sélectionnée.
               </p>
             </div>
             {renderSelectedSettings()}

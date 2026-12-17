@@ -31,7 +31,7 @@ import {
   pfDataToTable,
   type NormalizedTable,
 } from "@/lib/editor/controle-to-prosemirror";
-import { insertFinancialTable } from "./toolbar/commands";
+import { insertFinancialTable, refreshFinancialTables } from "./toolbar/commands";
 
 interface FinancialTablePanelProps {
   isOpen: boolean;
@@ -40,7 +40,7 @@ interface FinancialTablePanelProps {
   executeCommand: (command: Command) => void;
 }
 
-const TABLE_DEFS = [
+export const TABLE_DEFS = [
   { id: "cr", label: "Compte de résultat" },
   { id: "sig", label: "Soldes intermédiaires de gestion" },
   { id: "bilan", label: "Bilan prévisionnel" },
@@ -52,7 +52,7 @@ const TABLE_DEFS = [
   { id: "pf", label: "Plan de financement" },
 ] as const;
 
-type TableId = (typeof TABLE_DEFS)[number]["id"];
+export type TableId = (typeof TABLE_DEFS)[number]["id"];
 
 type TableEntry = {
   data: NormalizedTable | null;
@@ -60,14 +60,8 @@ type TableEntry = {
   error: string | null;
 };
 
-export const FinancialTablePanel: React.FC<FinancialTablePanelProps> = ({
-  isOpen,
-  onClose,
-  dossierId,
-  executeCommand,
-}) => {
-  const [selectedId, setSelectedId] = useState<TableId | null>(null);
-
+/** Tableaux financiers du dossier, au format attendu par l'éditeur. */
+export function useFinancialTables(dossierId: string): Record<TableId, TableEntry> {
   const crState = useCompteResultatData(dossierId);
   const sigState = useSigData(dossierId);
   const bilanState = useBilanData(dossierId);
@@ -78,7 +72,7 @@ export const FinancialTablePanel: React.FC<FinancialTablePanelProps> = ({
   const tfState = useTableauFinancementData(dossierId);
   const pfState = usePlanFinancementData(dossierId);
 
-  const tableMap: Record<TableId, TableEntry> = {
+  return {
     cr: { data: crState.data ? crDataToTable(crState.data) : null, status: crState.status, error: crState.error },
     sig: { data: sigState.data ? sigDataToTable(sigState.data) : null, status: sigState.status, error: sigState.error },
     bilan: { data: bilanState.data ? bilanDataToTable(bilanState.data) : null, status: bilanState.status, error: bilanState.error },
@@ -89,12 +83,55 @@ export const FinancialTablePanel: React.FC<FinancialTablePanelProps> = ({
     tf: { data: tfState.data ? tfDataToTable(tfState.data) : null, status: tfState.status, error: tfState.error },
     pf: { data: pfState.data ? pfDataToTable(pfState.data) : null, status: pfState.status, error: pfState.error },
   };
+}
+
+/**
+ * Monté à la demande : met à jour les tableaux financiers du document dès que
+ * les données sont prêtes, puis signale le résultat.
+ */
+export const FinancialTablesRefresher: React.FC<{
+  dossierId: string;
+  executeCommand: (command: Command) => void;
+  onDone: (resultat: "ok" | "aucun" | "erreur") => void;
+}> = ({ dossierId, executeCommand, onDone }) => {
+  const tables = useFinancialTables(dossierId);
+  const pret = Object.values(tables).every((e) => e.data || e.error);
+  const fait = React.useRef(false);
+  React.useEffect(() => {
+    if (!pret || fait.current) return;
+    fait.current = true;
+    const entries = Object.entries(tables);
+    if (entries.some(([, e]) => e.error && !e.data)) {
+      onDone("erreur");
+      return;
+    }
+    const donnees: Partial<Record<string, NormalizedTable>> = {};
+    for (const [id, e] of entries) if (e.data) donnees[id] = e.data;
+    let applique = false;
+    executeCommand((state, dispatch) => {
+      applique = refreshFinancialTables(donnees)(state, dispatch);
+      return applique;
+    });
+    onDone(applique ? "ok" : "aucun");
+  }, [pret, tables, executeCommand, onDone]);
+  return null;
+};
+
+export const FinancialTablePanel: React.FC<FinancialTablePanelProps> = ({
+  isOpen,
+  onClose,
+  dossierId,
+  executeCommand,
+}) => {
+  const [selectedId, setSelectedId] = useState<TableId | null>(null);
+
+  const tableMap = useFinancialTables(dossierId);
 
   const handleInsert = () => {
     if (!selectedId) return;
     const entry = tableMap[selectedId];
     if (!entry.data) return;
-    executeCommand(insertFinancialTable(entry.data));
+    executeCommand(insertFinancialTable(entry.data, selectedId));
     onClose();
     setSelectedId(null);
   };

@@ -28,6 +28,6 @@ export interface PageFormatState {
   headerImages?: HeaderFooterImage[];
   /** Images dans les slots du pied de page. */
   footerImages?: HeaderFooterImage[];
-  /** Affiche une table des matieres generee sur la page 2. */
+  /** Affiche une table des matières générée sur la page 2. */
   showTableOfContents?: boolean;
 }

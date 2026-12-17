@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { TAILLE_MAX_IMAGE } from "../content-images";
 import React, { useRef, useState } from "react";
 import { ChevronDown, ImagePlus, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,10 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
 
   const handlePickImageFile = (file: File | null) => {
     if (!file || !file.type.startsWith("image/")) return;
+    if (file.size > TAILLE_MAX_IMAGE) {
+      toast.error(`Image trop lourde (${(file.size / 1024 / 1024).toFixed(1)} Mo) : 2 Mo maximum. Compressez-la avant de l'insérer.`);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -55,8 +61,8 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
         size="default"
         className="my-0.5 gap-1 px-2"
         onClick={() => setImageOpen(true)}
-        aria-label="Inserer une image dans le texte"
-        title="Inserer une image dans le texte"
+        aria-label="Insérer une image dans le texte"
+        title="Insérer une image dans le texte"
       >
         <ImagePlus className="h-4 w-4" />
         {/* <span className="hidden sm:inline">Image contenu</span> */}
@@ -68,8 +74,8 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
             variant="ghost"
             size="default"
             className="my-0.5 gap-0.5 px-2"
-            aria-label="Inserer un element"
-            title="Inserer un element"
+            aria-label="Insérer un élément"
+            title="Insérer un élément"
           >
             <Plus className="h-4 w-4" />
             <ChevronDown className="h-3 w-3" />
@@ -86,7 +92,7 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
       <Dialog open={imageOpen} onOpenChange={setImageOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Inserer une image dans le texte</DialogTitle>
+            <DialogTitle>Insérer une image dans le texte</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -104,7 +110,7 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
                 Choisir un fichier
               </Button>
               <span className="truncate text-xs text-muted-foreground">
-                {imgSrc.startsWith("data:image/") ? "Image locale selectionnee" : "Ou importez une image locale"}
+                {imgSrc.startsWith("data:image/") ? "Image locale sélectionnée" : "Ou importez une image locale"}
               </span>
               <input
                 ref={fileInputRef}
@@ -132,7 +138,7 @@ export const InsertControls: React.FC<ToolbarSectionProps> = ({ executeCommand }
               Annuler
             </Button>
             <Button onClick={handleInsertImage} disabled={!imgSrc.trim()}>
-              Inserer
+              Insérer
             </Button>
           </DialogFooter>
         </DialogContent>

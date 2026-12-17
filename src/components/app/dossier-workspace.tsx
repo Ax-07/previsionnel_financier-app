@@ -16,7 +16,7 @@ const mainTabs = [
   { value: "saisie", label: "Saisie" },
   { value: "controle", label: "Contrôle" },
   { value: "imports", label: "Imports" },
-  { value: "diaporama", label: "Diaporama" },
+  { value: "diaporama", label: "Business plan" },
 ] as const;
 
 export default function DossierWorkspace({

@@ -455,14 +455,14 @@ function makeGeneratedPrintPageBody(className: string, label: string): HTMLEleme
 }
 
 function makeTableOfContentsPage(options: PaginationOptions, items: readonly TableOfContentsItem[]): HTMLElement {
-  const page = makeGeneratedPrintPageBody("pm-generated-toc-page", "Table des matieres");
+  const page = makeGeneratedPrintPageBody("pm-generated-toc-page", "Table des matières");
   page.style.padding = "28px 0";
   page.style.display = "flex";
   page.style.flexDirection = "column";
   page.style.gap = "18px";
 
   const title = document.createElement("div");
-  title.textContent = "Table des matieres";
+  title.textContent = "Table des matières";
   title.style.fontSize = "28px";
   title.style.fontWeight = "700";
   title.style.lineHeight = "1.15";
@@ -471,7 +471,7 @@ function makeTableOfContentsPage(options: PaginationOptions, items: readonly Tab
 
   if (items.length === 0) {
     const empty = document.createElement("p");
-    empty.textContent = "Ajoutez des titres au document pour alimenter automatiquement la table des matieres.";
+    empty.textContent = "Ajoutez des titres au document pour alimenter automatiquement la table des matières.";
     empty.style.margin = "0";
     empty.style.color = "hsl(220 9% 46%)";
     empty.style.fontSize = "14px";

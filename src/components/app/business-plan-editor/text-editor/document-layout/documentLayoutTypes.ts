@@ -50,6 +50,6 @@ export interface DocumentLayoutOptions extends PageConfig {
   headerImages?: HeaderFooterImage[];
   /** @deprecated Utiliser marginBottomImages. Conserve pour compatibilite. */
   footerImages?: HeaderFooterImage[];
-  /** Affiche une table des matieres generee sur la page 2, apres la page de garde. */
+  /** Affiche une table des matières générée sur la page 2, après la page de garde. */
   showTableOfContents?: boolean;
 }
