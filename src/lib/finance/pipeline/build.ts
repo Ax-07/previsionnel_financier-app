@@ -8,6 +8,7 @@
  * R2 — Ne jamais appeler depuis un composant React (Server Action uniquement).
  */
 
+import { n } from "@/lib/finance/utils";
 import type { ScenarioFinData } from "@/lib/finance/fetch-scenario";
 import type { FinCalcResult } from "@/lib/finance/types/results";
 import type { YearAcc } from "@/lib/finance/types/series";
@@ -18,6 +19,8 @@ import { buildScenarioCalendar } from "./calendar";
 import { calcCapitalRembourse, fluxLigneEcheancier } from "@/lib/finance/calculs/emprunts";
 import { immosLeveesOption } from "@/lib/finance/calculs/credit-bail";
 import { calcAjustementNet, calcISDetail } from "@/lib/finance/calculs/is";
+import { appliquerMontantsAutoTNS, montantsAutoTNS } from "@/lib/calcul/taux-tns";
+import type { RegimeSocial } from "@/lib/schemas/personnel";
 import { seriesDividendes } from "@/lib/finance/calculs/divers-bilan";
 import {
   deductionFiscaleParticipation,
@@ -105,6 +108,20 @@ export function buildFinCalc(
   };
   // Levées d'option de crédit-bail : immobilisations acquises en fin de contrat
   d.immobilisations = [...d.immobilisations, ...immosLeveesOption(d.creditsBaux)];
+  // Cotisations TNS en calcul automatique : recalculées à partir des rémunérations
+  // (les montants enregistrés peuvent dater d'une règle ou d'une saisie antérieure)
+  if (d.cotisationsTNS.some((r) => r.calcAuto)) {
+    const regime = (d.scenario?.parametres?.tnsRegimeSocial ?? "commerce") as RegimeSocial;
+    const dirigeants = d.dirigeants.map((x) => ({
+      actif: x.actif,
+      montantN: n(x.montantN),
+      montantN1: n(x.montantN1),
+      montantN2: n(x.montantN2),
+      tauxFixe: n(x.tauxFixe),
+      exonerationTNS: x.exonerationTNS ?? undefined,
+    }));
+    d.cotisationsTNS = appliquerMontantsAutoTNS(d.cotisationsTNS, montantsAutoTNS(dirigeants, regime).lignes);
+  }
   // Franchise en base de TVA : la TVA payée sur les immobilisations n'est pas
   // récupérable ; elle fait partie du coût (PCG art. 213-8), amorti et décaissé TTC.
   if (d.scenario?.parametres?.regimeTVA === "FRANCHISE") {

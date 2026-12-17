@@ -45,9 +45,10 @@
  *      - assiette forfaitaire "générale" ≈ 19% PASS
  *      - assiette forfaitaire "maladie/IJ" ≈ 40% PASS
  *
- * 5) CSG/CRDS (circularité type Mon-entreprise)
- *    CSG = t × (assiette + cotisations_hors_CSG + CSG)  =>
- *    CSG = t × (assiette + cotisations_hors_CSG) / (1 − t)
+ * 5) CSG/CRDS : même assiette que les cotisations (réforme de l'assiette unique,
+ *    CSS art. L. 131-6 et L. 136-3, décret 2024-688) :
+ *    CSG-CRDS = 9,7 % × assiette (revenu brut − abattement de 26 %)
+ *    Les cotisations ne sont plus réintégrées : le revenu brut les contient déjà.
  *    Split : 6,8% déductible / 2,9% non déductible (sur 9,7% total)
  *
  * Références :
@@ -233,15 +234,14 @@ function cotisInvaliditeDeces(assiette: number, pro: number): number {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CSG/CRDS — circularité
+// CSG/CRDS — assiette unique (identique à celle des cotisations)
 // ─────────────────────────────────────────────────────────────────────────────
 const TAUX_CSG_TOTAL = 0.097;
 const TAUX_CSG_DED = 0.068;
 const TAUX_CSG_NONDED = 0.029;
 
-function cotisCsgTotal(assiette: number, cotisationsHorsCsg: number): number {
-  const baseSansCsg = assiette + cotisationsHorsCsg;
-  return (TAUX_CSG_TOTAL * baseSansCsg) / (1 - TAUX_CSG_TOTAL);
+function cotisCsgTotal(assiette: number): number {
+  return TAUX_CSG_TOTAL * Math.max(0, assiette);
 }
 
 function splitCsg(total: number): { ded: number; nonded: number } {
@@ -397,9 +397,8 @@ function calculer6LignesDepuisAssiettes(
   // CFP
   const cfp = rd(cotisCFP(regime, pro));
 
-  // 3) CSG/CRDS : circularité (sur assiette générale + cotisations hors CSG)
-  const cotHorsCsg = rd(afNet + maladieNet + ijNet + retraiteBloc + cfp);
-  const csgTot = cotisCsgTotal(assietteGenerale, cotHorsCsg);
+  // 3) CSG/CRDS : 9,7 % de l'assiette unique (sans réintégration des cotisations)
+  const csgTot = cotisCsgTotal(assietteGenerale);
   const { ded, nonded } = splitCsg(csgTot);
 
   // Lignes finales
@@ -692,4 +691,82 @@ export function remuTNSBase(
     remuN1: active.reduce((s, d) => s + d.montantN1 * (d.tauxFixe / 100), 0),
     remuN2: active.reduce((s, d) => s + d.montantN2 * (d.tauxFixe / 100), 0),
   };
+}
+// ─── Montants automatiques par libellé de ligne (formulaire et moteur) ───────
+
+/**
+ * Index des montants automatiques par libellé de ligne de cotisation TNS.
+ * 0-5 : lignes de `calculerMontantsTNS` ; 6 : CSG-CRDS totale ; 7 : CFP.
+ */
+export const TNS_AUTO_IDX_BY_LABEL: Record<string, number> = {
+  // ── Libellés courants (réforme 2026) ──
+  "Allocations familiales":                     0,
+  "Maladie-maternité":                          1,
+  "Indemnités journalières (IJ)":               2,
+  "Retraite (base + compl) + invalidité-décès": 3,
+  "CSG/CRDS":                                   6,
+  "CFP (forfait PASS)":                         7,
+  // ── Anciens libellés (enregistrements existants) ──
+  "Allocation familiale":                       0,
+  "Maladie, maternité":                         1,
+  "Maladie 1, maladie 2":                       1,
+  "Retraite, invalidité / décès":               3,
+  "CSG déductible, CFP":                        4,
+  "CSG/CRDS non déductible":                    5,
+};
+
+/**
+ * Cotisations TNS calculées automatiquement à partir de la rémunération nette des
+ * dirigeants (net → revenu brut → cotisations), aux règles 2026. Renvoie 8 lignes :
+ * les 6 de `calculerMontantsTNS`, puis la CSG-CRDS totale (6) et la CFP (7).
+ */
+export function montantsAutoTNS(
+  dirigeants: Array<{
+    actif?: boolean;
+    montantN: number;
+    montantN1: number;
+    montantN2: number;
+    tauxFixe: number;
+    exonerationTNS?: string;
+  }>,
+  regime: RegimeSocial,
+): { lignes: MontantsTNSLigne[]; bruts: { brutN: number; brutN1: number; brutN2: number } } {
+  const { remuN, remuN1, remuN2 } = remuTNSBase(dirigeants);
+  const acreN = detecterACRE(dirigeants);
+  const simN = trouverBrutPourNet(remuN, regime, acreN, { mode: "DEFINITIF" });
+  const simN1 = trouverBrutPourNet(remuN1, regime, false, { mode: "DEFINITIF" });
+  const simN2 = trouverBrutPourNet(remuN2, regime, false, { mode: "DEFINITIF" });
+  const bruts = { brutN: simN.brut, brutN1: simN1.brut, brutN2: simN2.brut };
+  const six = calculerMontantsTNS(bruts.brutN, bruts.brutN1, bruts.brutN2, regime, acreN, 360, 360, 360, "DEFINITIF");
+  // Ligne 4 = CSG déductible (6,8 %) + CFP ; ligne 5 = CSG non déductible + CRDS (2,9 %)
+  const csg = (k: "montantN" | "montantN1" | "montantN2") =>
+    rd((six[5]![k] * TAUX_CSG_TOTAL) / TAUX_CSG_NONDED);
+  const csgLigne: MontantsTNSLigne = {
+    ...six[5]!, acreApplique: false,
+    montantN: csg("montantN"), montantN1: csg("montantN1"), montantN2: csg("montantN2"),
+  };
+  const cfpLigne: MontantsTNSLigne = {
+    ...six[4]!, acreApplique: false,
+    montantN: rd(six[4]!.montantN + six[5]!.montantN - csgLigne.montantN),
+    montantN1: rd(six[4]!.montantN1 + six[5]!.montantN1 - csgLigne.montantN1),
+    montantN2: rd(six[4]!.montantN2 + six[5]!.montantN2 - csgLigne.montantN2),
+  };
+  return { lignes: [...six, csgLigne, cfpLigne], bruts };
+}
+
+/**
+ * Remplace les montants des lignes en calcul automatique par les montants
+ * recalculés : les montants enregistrés ne peuvent pas être périmés (changement
+ * de règle ou de rémunération sans réenregistrement du tableau).
+ */
+export function appliquerMontantsAutoTNS<
+  T extends { libelle: string; calcAuto?: boolean | null; montantN: unknown; montantN1: unknown; montantN2: unknown },
+>(rows: readonly T[], lignesAuto: readonly MontantsTNSLigne[]): T[] {
+  return rows.map((row) => {
+    if (!row.calcAuto) return row;
+    const idx = TNS_AUTO_IDX_BY_LABEL[row.libelle];
+    const auto = idx === undefined ? undefined : lignesAuto[idx];
+    if (!auto) return row;
+    return { ...row, montantN: auto.montantN, montantN1: auto.montantN1, montantN2: auto.montantN2 };
+  });
 }
