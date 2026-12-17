@@ -147,7 +147,31 @@ const pageBreakSpec: NodeSpec = {
 };
 
 /** Nœuds du tableau (table, table_row, table_cell, table_header). */
-const tblNodes = tableNodes({ tableGroup: "block", cellContent: "block+", cellAttributes: {} });
+const tblNodesBase = tableNodes({ tableGroup: "block", cellContent: "block+", cellAttributes: {} });
+
+/**
+ * Le tableau porte `financialTable` : identifiant du tableau financier inséré
+ * depuis le prévisionnel (cr, bilan…), null pour un tableau saisi à la main.
+ * Il permet de mettre à jour les chiffres des tableaux insérés.
+ */
+const tblNodes = {
+  ...tblNodesBase,
+  table: {
+    ...tblNodesBase.table,
+    attrs: { ...(tblNodesBase.table.attrs ?? {}), financialTable: { default: null } },
+    parseDOM: [
+      {
+        tag: "table",
+        getAttrs: (dom: HTMLElement | string) =>
+          typeof dom === "string" ? {} : { financialTable: dom.getAttribute("data-financial-table") || null },
+      },
+    ],
+    toDOM(node: import("prosemirror-model").Node) {
+      const attrs = node.attrs.financialTable ? { "data-financial-table": node.attrs.financialTable } : {};
+      return ["table", attrs, ["tbody", 0]] as const;
+    },
+  },
+};
 
 // ─── Marks supplémentaires ───────────────────────────────────────────────────
 

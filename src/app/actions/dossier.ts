@@ -1,6 +1,6 @@
 ﻿"use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, Prisma } from "@/lib/prisma";
 import {
   createDossierSchema,
   updateDossierSchema,
@@ -379,6 +379,7 @@ export async function duplicateDossier(
             },
             parametres: { include: { exercices: true } },
             parametresIS: true,
+            businessPlan: true,
           },
         },
       },
@@ -475,6 +476,7 @@ export async function duplicateDossier(
             tableauxLibres,
             parametres,
             parametresIS,
+            businessPlan,
             // données calculées — supprimées (architecture cible)
             ...scenarioScalars
           } = scenario;
@@ -668,6 +670,16 @@ export async function duplicateDossier(
           }
 
           // ── ParametresIS (1:1 plat) ────────────────────────────────────────
+          // ── Business plan (document de l'éditeur) ─────────────────────────
+          if (businessPlan) {
+            await tx.businessPlanDocument.create({
+              data: {
+                scenarioId: newS.id,
+                contenu: businessPlan.contenu as Prisma.InputJsonValue,
+                miseEnPage: businessPlan.miseEnPage as Prisma.InputJsonValue,
+              },
+            });
+          }
           if (parametresIS) {
             const {
               id: _pisId,

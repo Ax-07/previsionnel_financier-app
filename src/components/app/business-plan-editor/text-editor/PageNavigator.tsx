@@ -377,7 +377,7 @@ export const PageNavigator: React.FC<PageNavigatorProps> = ({ editorState, viewR
               </div>
             ) : (
               <div className="rounded-lg border border-dashed border-border p-2 text-[0.72rem] leading-tight text-muted-foreground">
-                Ajoutez des titres pour creer le plan.
+                Ajoutez des titres pour créer le plan.
               </div>
             )}
           </TabsContent>

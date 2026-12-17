@@ -1,3 +1,4 @@
+import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { NodeType, Attrs, MarkType, Mark } from "prosemirror-model";
 import { Command, EditorState, TextSelection } from "prosemirror-state";
 import { setBlockType } from "prosemirror-commands";
@@ -210,17 +211,25 @@ export interface NormalizedTable {
   rows: NormalizedTableRow[];
 }
 
-export const insertFinancialTable = (tableData: NormalizedTable): Command => (state, dispatch) => {
-  const { table, table_row, table_cell, table_header, paragraph } = state.schema.nodes;
-  if (!table || !table_row || !table_cell || !table_header || !paragraph) return false;
+/**
+ * Construit le nœud tableau d'un tableau financier. `financialTableId` (cr, bilan…)
+ * est conservé dans le document pour permettre la mise à jour des chiffres.
+ */
+export function buildFinancialTableNode(
+  schema: EditorState["schema"],
+  tableData: NormalizedTable,
+  financialTableId: string | null = null,
+): ProseMirrorNode | null {
+  const { table, table_row, table_cell, table_header, paragraph } = schema.nodes;
+  if (!table || !table_row || !table_cell || !table_header || !paragraph) return null;
 
   const colCount = tableData.headers.length;
-  if (colCount === 0) return false;
+  if (colCount === 0) return null;
 
   const makeCell = (text: string, isHeader = false) => {
     const type = isHeader ? table_header : table_cell;
     const content = text.trim()
-      ? [paragraph.create(null, [state.schema.text(text)])]
+      ? [paragraph.create(null, [schema.text(text)])]
       : [paragraph.create()];
     return type.create(null, content);
   };
@@ -228,7 +237,7 @@ export const insertFinancialTable = (tableData: NormalizedTable): Command => (st
   const makeSectionRow = (label: string) => {
     const cell = table_header.create(
       { colspan: colCount, rowspan: 1, colwidth: null },
-      [paragraph.create(null, label.trim() ? [state.schema.text(label)] : [])],
+      [paragraph.create(null, label.trim() ? [schema.text(label)] : [])],
     );
     return table_row.create(null, [cell]);
   };
@@ -248,7 +257,16 @@ export const insertFinancialTable = (tableData: NormalizedTable): Command => (st
     );
   });
 
-  const tableNode = table.create(null, [headerRow, ...dataRows]);
+  return table.create({ financialTable: financialTableId }, [headerRow, ...dataRows]);
+}
+
+export const insertFinancialTable = (
+  tableData: NormalizedTable,
+  financialTableId: string | null = null,
+): Command => (state, dispatch) => {
+  const { paragraph } = state.schema.nodes;
+  const tableNode = buildFinancialTableNode(state.schema, tableData, financialTableId);
+  if (!tableNode || !paragraph) return false;
   const trailingParagraph = paragraph.create();
 
   if (dispatch) {
@@ -259,6 +277,44 @@ export const insertFinancialTable = (tableData: NormalizedTable): Command => (st
     dispatch(tr.scrollIntoView());
   }
 
+  return true;
+};
+
+/** Identifiants des tableaux financiers présents dans le document. */
+export function financialTableIds(doc: ProseMirrorNode): string[] {
+  const ids = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === "table" && node.attrs.financialTable) ids.add(String(node.attrs.financialTable));
+    return node.type.name !== "table";
+  });
+  return [...ids];
+}
+
+/**
+ * Remplace chaque tableau financier du document par sa version à jour.
+ * Les tableaux sans données disponibles sont laissés tels quels.
+ */
+export const refreshFinancialTables = (
+  tables: Partial<Record<string, NormalizedTable>>,
+): Command => (state, dispatch) => {
+  const replacements: { from: number; to: number; node: ProseMirrorNode }[] = [];
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== "table") return true;
+    const id = node.attrs.financialTable as string | null;
+    const data = id ? tables[id] : undefined;
+    if (id && data) {
+      const fresh = buildFinancialTableNode(state.schema, data, id);
+      if (fresh) replacements.push({ from: pos, to: pos + node.nodeSize, node: fresh });
+    }
+    return false;
+  });
+  if (replacements.length === 0) return false;
+  if (dispatch) {
+    const tr = state.tr;
+    // De la fin vers le début : les positions précédentes restent valides
+    for (const r of replacements.reverse()) tr.replaceWith(r.from, r.to, r.node);
+    dispatch(tr);
+  }
   return true;
 };
 

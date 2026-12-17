@@ -35,6 +35,17 @@ const fmtPct = (pct: number | null): string => {
 };
 
 const YEAR_KEYS: YearKey[] = ["y1", "y2", "y3"];
+
+/**
+ * Une ligne marquée « masquée si nulle » n'est pas affichée à l'écran quand tous
+ * ses montants sont nuls : elle ne doit pas non plus être insérée.
+ */
+function masqueeSiNulle(
+  row: { hideIfZero?: boolean; values: Partial<Record<string, { amount: number | null }>> },
+  keys: readonly string[],
+): boolean {
+  return !!row.hideIfZero && keys.every((k) => !row.values[k]?.amount);
+}
 const YEAR4_KEYS: YearKey4[] = ["y0", "y1", "y2", "y3"];
 
 // ─── Compte de résultat ───────────────────────────────────────────────────────
@@ -125,7 +136,7 @@ export function bilanDataToTable(data: BilanData): NormalizedTable {
   return {
     title: "Bilan prévisionnel",
     headers: ["Libellé", ...YEAR_KEYS.map((yk) => data.yearLabels[yk])],
-    rows: data.rows.map((row) => ({
+    rows: data.rows.filter((row) => !masqueeSiNulle(row, YEAR_KEYS)).map((row) => ({
       cells: [row.label, ...YEAR_KEYS.map((yk) => fmtAmount(row.values[yk].amount))],
       isSectionHeader: row.style === "section",
     })),
@@ -137,6 +148,7 @@ export function bilanDataToTable(data: BilanData): NormalizedTable {
 function flattenCafRows(rows: CafRow[], yearKeys: YearKey[]): NormalizedTableRow[] {
   const result: NormalizedTableRow[] = [];
   for (const row of rows) {
+    if (masqueeSiNulle(row, yearKeys)) continue;
     const label = row.sign ? `${row.sign} ${row.label}` : row.label;
     result.push({
       cells: [label, ...yearKeys.map((yk) => fmtAmount(row.values[yk].amount))],
@@ -207,6 +219,7 @@ export function seuilDataToTable(data: BreakEvenData): NormalizedTable {
 function flattenBfrRows(rows: BfrRow[], yearKeys: YearKey4[]): NormalizedTableRow[] {
   const result: NormalizedTableRow[] = [];
   for (const row of rows) {
+    if (masqueeSiNulle(row, yearKeys)) continue;
     const label = row.sign ? `${row.sign} ${row.label}` : row.label;
     result.push({
       cells: [label, ...yearKeys.map((yk) => fmtAmount(row.values[yk].amount))],
@@ -232,6 +245,7 @@ export function bfrDataToTable(data: BfrData): NormalizedTable {
 function flattenFinRows(rows: FinRow[], yearKeys: YearKey4[]): NormalizedTableRow[] {
   const result: NormalizedTableRow[] = [];
   for (const row of rows) {
+    if (masqueeSiNulle(row, yearKeys)) continue;
     const label = row.sign ? `${row.sign} ${row.label}` : row.label;
     result.push({
       cells: [label, ...yearKeys.map((yk) => fmtAmount(row.values[yk].amount))],

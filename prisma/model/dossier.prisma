@@ -72,6 +72,7 @@ model Scenario {
   autreProduitDates       AutreProduitDate[]
   autreProduitConstates   AutreProduitConstate[]
   bilansAnnuels           BilanAnnuel[]
+  businessPlan            BusinessPlanDocument?
   cessions                CessionImmobilisation[]
   chargesExploitation     ChargeExploitation[]
   chargesFixes            ChargeFixe[]
@@ -176,4 +177,19 @@ enum StatutValidation {
   BROUILLON
   A_VALIDER
   VALIDE
+}
+
+/// Document « Business plan » rédigé dans l'éditeur (un par scénario).
+model BusinessPlanDocument {
+  id          String   @id @default(cuid())
+  scenarioId  String   @unique
+  scenario    Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  /// Document ProseMirror (JSON)
+  contenu     Json
+  /// Mise en page : format, orientation, numéros de page, images de page…
+  miseEnPage  Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("business_plan_document")
 }
