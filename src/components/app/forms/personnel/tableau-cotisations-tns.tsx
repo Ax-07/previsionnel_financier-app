@@ -28,11 +28,10 @@ import {
   saveParamsGlobauxTNS,
 } from "@/app/actions/personnel";
 import {
-  calculerMontantsTNS,
-  trouverBrutPourNet,
   detecterACRE,
-  remuTNSBase,
+  montantsAutoTNS,
   simulerTresorerieUrssafSur3Ans,
+  TNS_AUTO_IDX_BY_LABEL,
   type ModeCalculTNS,
 } from "@/lib/calcul/taux-tns";
 import { GroupedDndTable } from "@/components/ui/grouped-dnd-table";
@@ -51,22 +50,7 @@ const EMPTY_COTISATIONS: LigneCotisationTNSRow[] = [];
 const EMPTY_DIRIGEANTS_TNS: LigneDirigeantRow[] = [];
 const DEFAULT_PARAMS_TNS: ParamsGlobauxTNS = createDefaultParamsGlobauxTNS();
 
-const AUTO_IDX_BY_LABEL: Record<string, number> = {
-  // ── Libellés courants (réforme 2026) ──────────────────────────────────────────────────────
-  "Allocations familiales":                     0,
-  "Maladie-maternité":                          1,
-  "Indemnités journalières (IJ)":               2,
-  "Retraite (base + compl) + invalidité-décès": 3,
-  "CSG/CRDS":                                   4,
-  "CFP (forfait PASS)":                         5,
-  // ── Anciens libellés (rétrocompatibilité enregistrements BDD) ──────────────
-  "Allocation familiale":                       0,
-  "Maladie, maternité":                         1,
-  "Maladie 1, maladie 2":                       1,
-  "Retraite, invalidité / décès":               3,
-  "CSG déductible, CFP":                        4,
-  "CSG/CRDS non déductible":                    5,
-};
+const AUTO_IDX_BY_LABEL = TNS_AUTO_IDX_BY_LABEL;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PARAMÈTRES TNS
@@ -269,21 +253,11 @@ export function TableauCotisationsTNS({
     bruts: brutsCalcules,
     tresorieTNS,
   } = useMemo(() => {
-    const { remuN, remuN1, remuN2 } = remuTNSBase(dirigeants);
     const acreN = detecterACRE(dirigeants);
     const regime = paramsGlobauxTNS.regimeSocial;
     const mode = paramsGlobauxTNS.modeCalculTNS;
-
-    const simN  = trouverBrutPourNet(remuN,  regime, acreN,  { mode: "DEFINITIF" });
-    const simN1 = trouverBrutPourNet(remuN1, regime, false,  { mode: "DEFINITIF" });
-    const simN2 = trouverBrutPourNet(remuN2, regime, false,  { mode: "DEFINITIF" });
-
-    const bruts = { brutN: simN.brut, brutN1: simN1.brut, brutN2: simN2.brut };
-
-    const cotisations = calculerMontantsTNS(
-      bruts.brutN, bruts.brutN1, bruts.brutN2,
-      regime, acreN, 360, 360, 360, "DEFINITIF",
-    );
+    // Même calcul que le moteur (lignes 0-5, CSG-CRDS totale, CFP)
+    const { lignes: cotisations, bruts } = montantsAutoTNS(dirigeants, regime);
 
     if (mode === "DEBUT_ACTIVITE_FORFAIT") {
       const treso = simulerTresorerieUrssafSur3Ans({
