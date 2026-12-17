@@ -39,6 +39,7 @@ import { useGroupedDnd } from "@/hooks/use-grouped-dnd";
 import { SortableTableRow, DragHandleCell } from "@/components/ui/sortable-table-row";
 import { formatNumber } from "@/lib/format";
 import { useReloadScenarioData } from "@/hooks/use-reload-scenario-data";
+import { useFinCalc } from "@/hooks/use-fin-calc";
 import { cellInput } from "../helpers/cell-styles";
 import { Td, Th } from "../helpers/table-helpers";
 import { SectionHeader } from "../helpers/section-header";
@@ -152,7 +153,7 @@ export function ParamsTNSSection({ dossierId }: { dossierId: string }) {
         <span className="text-[11px] text-muted-foreground">
           SARL / EURL à l&apos;IS : les dividendes du gérant au-delà de 10 % du capital et des comptes courants
           sont soumis à cotisations (calculées dans les états, pas dans ce tableau). Entreprise à l&apos;IR :
-          les états calculent les cotisations sur le bénéfice, et non sur la rémunération affichée ici.
+          les cotisations sont calculées sur le bénéfice et affichées telles que dans les états.
         </span>
       </div>
 
@@ -227,6 +228,13 @@ export function TableauCotisationsTNS({
   const dirigeants = usePersonnelStore(s => s.drafts[dossierId]?.dirigeants ?? EMPTY_DIRIGEANTS_TNS);
   const paramsGlobauxTNS = usePersonnelStore(s => s.drafts[dossierId]?.paramsGlobauxTNS ?? DEFAULT_PARAMS_TNS);
   const hypotheseActive = useHypotheseStore((s) => s.getActive(dossierId));
+  // Montants du moteur : à l'IR, les cotisations sont calculées sur le bénéfice,
+  // que ce tableau ne connaît pas ; on affiche alors les montants des états.
+  const { fc } = useFinCalc(dossierId);
+  const montantsMoteurIR = useMemo(() => {
+    if (!fc || fc.filteredData.isIS) return null;
+    return new Map(fc.filteredData.cotisationsTNS.map((r) => [r.id, r]));
+  }, [fc]);
   const [isPending, startTransition] = useTransition();
 
   // ── Bridge setRows → store (dirty=true) ──────────────────────────────────
@@ -315,6 +323,11 @@ export function TableauCotisationsTNS({
     const flags: boolean[] = [];
     const rows2 = rows.map((row) => {
       if (!row.calcAuto) { flags.push(false); return row; }
+      const moteur = row.id ? montantsMoteurIR?.get(row.id) : undefined;
+      if (moteur) {
+        flags.push(false);
+        return { ...row, montantN: Number(moteur.montantN), montantN1: Number(moteur.montantN1), montantN2: Number(moteur.montantN2) };
+      }
       const idx = AUTO_IDX_BY_LABEL[row.libelle];
       if (idx === undefined) { flags.push(false); return row; }
       const auto = montantsAuto[idx];
@@ -323,7 +336,7 @@ export function TableauCotisationsTNS({
       return { ...row, montantN: auto.montantN, montantN1: auto.montantN1, montantN2: auto.montantN2 };
     });
     return { rowsWithAuto: rows2, acreFlags: flags };
-  }, [rows, montantsAuto]);
+  }, [rows, montantsAuto, montantsMoteurIR]);
 
   // ── Hydratation initiale ──────────────────────────────────────────────────
   useEffect(() => {
