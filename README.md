@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Prévisionnel financier
 
-## Getting Started
+**Application métier · Modélisation de données · Moteur de calcul TypeScript**
 
-First, run the development server:
+Application web de construction et de simulation de dossiers prévisionnels. L'objectif est de structurer les hypothèses d'activité et de financement, puis de produire des résultats cohérents au travers d'un moteur de calcul documenté et testable.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Fonctionnalités
+
+- Dossiers et hypothèses (commune, pessimiste, réaliste, optimiste).
+- Saisie des activités, charges, personnel, investissements et financement.
+- Calculs de compte de résultat, bilan, BFR, trésorerie et TVA.
+- Scénarios, séries temporelles et calendriers d'exercice.
+- Interface responsive, tableaux et édition de documents.
+- Tests de règles métier et de cohérence du pipeline.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[Interface Next.js et React] --> H[Hypothèses et scénarios]
+    H --> P[Modèles Prisma et PostgreSQL]
+    H --> F[Pipeline de calcul financier]
+    F --> R[Résultats et tableaux]
+    R --> U
+    T[Tests Vitest] --> F
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Couche | Technologies |
+| --- | --- |
+| Interface | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui |
+| Données | PostgreSQL, Prisma, migrations versionnées |
+| Métier | Pipeline de calcul, hypothèses, séries financières |
+| Qualité | Vitest, ESLint, documentation des règles |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Installation locale
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Prérequis : Node.js compatible avec les dépendances du projet, pnpm et une base PostgreSQL de développement.
 
-## Learn More
+```bash
+git clone https://github.com/Ax-07/previsionnel_financier-app.git
+cd previsionnel_financier-app
+pnpm install
+```
 
-To learn more about Next.js, take a look at the following resources:
+Créer un fichier `.env` local avec une variable `DATABASE_URL` pointant vers une base dédiée au développement. Ne jamais utiliser une base de production.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+pnpm exec prisma generate --schema=./prisma
+pnpm exec prisma migrate dev --schema=./prisma
+pnpm dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Ouvrir http://localhost:3000. Adapter les paramètres d'environnement aux fonctionnalités utilisées.
 
-## Deploy on Vercel
+## Tests et code source
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+pnpm test
+pnpm lint
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Modèles Prisma](prisma/model)
+- [Règles de calcul documentées](src/lib/finance/REGLES_CALCUL_FINANCE.md)
+- [Pipeline de calcul](src/lib/finance/pipeline/build.ts)
+- [Tests du moteur financier](src/lib/finance/__tests__)
+- [Configuration du projet](package.json)
+
+## État et limites
+
+Application métier en développement. Les règles et calculs documentés constituent le périmètre technique du projet, pas une certification comptable ou fiscale. Les résultats doivent être contrôlés avant usage professionnel. Utiliser uniquement des données fictives lors des démonstrations publiques.
